@@ -37,7 +37,7 @@ a long delay is `[hid, 0x7f|0xff, 0xff, (delay-0x7f) LE24]`. 0xfb-0xfe are mouse
 A header of 01 00 plays once (verified by pressing the key).
 
 Physical layout (Syntax W909, from photos plus the factory keymap):
-- Top row: knob press = 2; keys 1-6 = 40, 32, 24, 16, 8, 0.
+- Top row: knob press = 34; keys 1-6 = 40, 32, 24, 16, 8, 0.
 - Middle row: 7 = 41, 8 = 33, 9 = 25, 0 = 17, . = 9, ENTER (2u) = 1.
 - Bottom row: − (1.5u) = 10, + = 18, space bar = 26, joystick press = 42.
-- Index 34 (factory: profile cycle) has no physical key.
+- Underside: rgb switch = 2
