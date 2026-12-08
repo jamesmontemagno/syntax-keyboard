@@ -44,6 +44,9 @@ output, .connection, .rule-row { font-variant-numeric: tabular-nums; }
 .app-tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; min-height: 0; padding: 0 14px; color: var(--muted); }
 .app-tabs button:hover:not(:disabled) { background: transparent; color: var(--text); }
 .app-tabs button[aria-current=page] { color: var(--yellow); border-bottom-color: var(--yellow); }
+.app-tabs .settings-tab { display: inline-flex; align-items: center; gap: 7px; }
+.settings-tab svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; transition: transform .3s ease; }
+.settings-tab:hover:not(:disabled) svg { transform: rotate(45deg); }
 .bar-status { display: flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }
 .connection { display: flex; align-items: center; gap: 9px; margin-right: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; color: #d3d5d9; white-space: nowrap; }
 .status-dot { height: 8px; width: 8px; background: #93959b; border-radius: 50%; }

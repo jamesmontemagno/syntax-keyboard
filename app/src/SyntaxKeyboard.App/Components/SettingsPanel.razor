@@ -1,0 +1,133 @@
+@using SyntaxKeyboard.Core
+@using Microsoft.Extensions.Logging
+@inject ILoginItemService LoginItems
+@inject ILogger<SettingsPanel> Logger
+
+<section class="library-panel background-panel" aria-label="Tray and startup">
+    <div class="library-title">
+        <h2>@(Mac ? "Menu bar & startup" : "Tray & startup")</h2>
+        <p>Choose what happens when you close the window and how Syntax Keyboard starts. These settings apply right away.</p>
+    </div>
+    <div class="preference-list">
+        <div class="preference">
+            <input type="checkbox" id="pref-background" aria-describedby="pref-background-help" disabled="@savingPreference"
+                   @bind="keepInBackground" @bind:after="() => SavePreference(Preferences with { KeepRunningInBackground = keepInBackground })" />
+            <div>
+                <label for="pref-background">Keep running in the @Place when the window is closed</label>
+                <small id="pref-background-help">Only while automatic switching is on, so your app rules keep working. The @(Mac ? "menu bar item" : "tray icon") shows the active slot and lets you pause switching, pick a slot, open the window or quit.</small>
+            </div>
+        </div>
+        <div class="preference">
+            <input type="checkbox" id="pref-always-hide" aria-describedby="pref-always-hide-help" disabled="@savingPreference"
+                   @bind="alwaysHide" @bind:after="() => SavePreference(Preferences with { AlwaysHideToTray = alwaysHide })" />
+            <div>
+                <label for="pref-always-hide">@(Mac ? "Always keep running in the menu bar" : "Always hide to the system tray")</label>
+                <small id="pref-always-hide-help">@(Mac
+                    ? "Closing the window keeps Syntax Keyboard in the menu bar, even when automatic switching is off. Quit from the menu bar item."
+                    : "Minimizing or closing the window hides it to the tray instead of the taskbar, even when automatic switching is off. Quit from the tray icon.")</small>
+            </div>
+        </div>
+        <div class="preference">
+            <input type="checkbox" id="pref-login" aria-describedby="pref-login-help" disabled="@(savingLogin || loginState is LoginItemState.Unavailable or LoginItemState.OffByUser)"
+                   @bind="launchAtLogin" @bind:after="SetLaunchAtLogin" />
+            <div>
+                <label for="pref-login">Launch at login</label>
+                <small id="pref-login-help">@(Mac ? "Opens Syntax Keyboard when you log in." : $"Starts in the {Place} when automatic switching is on or the app always hides there; otherwise the window opens.")
+                    @if (LoginNote is { } note) { <span class="preference-note">@note</span> }</small>
+                @if (loginState is LoginItemState.OffByUser or LoginItemState.NeedsApproval)
+                {
+                    <button type="button" class="ghost" @onclick="OpenLoginSettings">Open @(Mac ? "Login Items" : "Startup apps") settings</button>
+                }
+                @if (loginError is not null) { <p class="library-error" role="alert">@loginError</p> }
+            </div>
+        </div>
+        <div class="preference">
+            <input type="checkbox" id="pref-connect" aria-describedby="pref-connect-help" disabled="@savingPreference"
+                   @bind="connectAutomatically" @bind:after="() => SavePreference(Preferences with { ConnectAutomatically = connectAutomatically })" />
+            <div>
+                <label for="pref-connect">Connect automatically over USB</label>
+                <small id="pref-connect-help">Connects when the pad is plugged in by cable and reconnects after it's unplugged. Disconnecting by hand pauses this until you connect again. The 2.4G receiver is read-only and never connects automatically.</small>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter] public AppPreferences Preferences { get; set; } = new();
+    [Parameter] public EventCallback<AppPreferences> SavePreferences { get; set; }
+    private static bool Mac => OperatingSystem.IsMacCatalyst();
+    private static string Place => PadController.BackgroundPlace;
+    private bool savingPreference, savingLogin;
+    private LoginItemState loginState = LoginItemState.Unavailable;
+    private string? loginError;
+    private bool keepInBackground, alwaysHide, launchAtLogin, connectAutomatically;
+
+    private string? LoginNote => loginState switch
+    {
+        LoginItemState.Unavailable => "Not available in this build.",
+        LoginItemState.OffByUser => Mac ? "Turned off in System Settings. Turn it back on there." : "Turned off in Windows Settings > Apps > Startup. Turn it back on there.",
+        LoginItemState.NeedsApproval => "Waiting for approval in System Settings > General > Login Items.",
+        _ => null
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { loginState = await LoginItems.GetStateAsync(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
+        {
+            Logger.LogError(ex, "Reading the launch-at-login state failed");
+            loginState = LoginItemState.Unavailable;
+        }
+        launchAtLogin = loginState is LoginItemState.On or LoginItemState.NeedsApproval;
+    }
+
+    // Checkboxes mirror the saved values after every parent render, so a failed save unticks them again.
+    protected override void OnParametersSet()
+    {
+        keepInBackground = Preferences.KeepRunningInBackground;
+        alwaysHide = Preferences.AlwaysHideToTray;
+        connectAutomatically = Preferences.ConnectAutomatically;
+    }
+
+    // Yield first so the toggled state renders once; the final render then always differs if the change is refused.
+    private async Task SavePreference(AppPreferences preferences)
+    {
+        savingPreference = true;
+        await Task.Yield();
+        try { await SavePreferences.InvokeAsync(preferences); }
+        finally
+        {
+            savingPreference = false;
+            keepInBackground = Preferences.KeepRunningInBackground;
+            alwaysHide = Preferences.AlwaysHideToTray;
+            connectAutomatically = Preferences.ConnectAutomatically;
+        }
+    }
+
+    private async Task SetLaunchAtLogin()
+    {
+        savingLogin = true; loginError = null;
+        await Task.Yield();
+        try { loginState = await LoginItems.SetEnabledAsync(launchAtLogin); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
+        {
+            Logger.LogError(ex, "Changing launch at login failed");
+            loginError = $"Couldn't change launch at login: {ex.Message}";
+        }
+        finally
+        {
+            savingLogin = false;
+            launchAtLogin = loginState is LoginItemState.On or LoginItemState.NeedsApproval;
+        }
+    }
+
+    private void OpenLoginSettings()
+    {
+        try { LoginItems.OpenSystemSettings(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Opening login item settings failed");
+            loginError = $"Couldn't open settings: {ex.Message}";
+        }
+    }
+}
