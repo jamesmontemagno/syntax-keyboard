@@ -13,7 +13,7 @@ public static class PresetGallery
         new[] { "Windows", "macOS" }.SelectMany(platform => new[]
         {
             BuildCode(platform), BuildTeams(platform), BuildCopilot(platform), BuildSlack(platform),
-            BuildZoom(platform), BuildChrome(platform), BuildFigma(platform), BuildDiscord(platform)
+            BuildZoom(platform), BuildChrome(platform), BuildEdge(platform), BuildFigma(platform), BuildDiscord(platform)
         }).Append(BuildObs()).Append(BuildMedia()).Append(Factory).ToArray();
 
     private static LayoutMapping Key(int index, string label, byte usage) => new(index, false, label, [2, usage, 0, 0]);
@@ -134,7 +134,7 @@ public static class PresetGallery
         var mod = Mod(platform);
         var mac = platform == "macOS";
         return Make("Google Chrome", platform,
-            "Tabs, history, zoom and developer tools for Chrome. On Windows most keys also work in Microsoft Edge. The space bar scrolls a page at a time.",
+            "Tabs, history, zoom and developer tools for Chrome. The space bar scrolls a page at a time.",
             "https://support.google.com/chrome/answer/157179", false,
             [
                 Shortcut(40, "New tab", 0x17, mod), Shortcut(32, "Close tab", 0x1a, mod),
@@ -153,6 +153,29 @@ public static class PresetGallery
                 mac ? Shortcut(50, "Back", 0x2f, mod) : Shortcut(50, "Back", 0x50, 0xe2),
                 mac ? Shortcut(58, "Forward", 0x30, mod) : Shortcut(58, "Forward", 0x4f, 0xe2),
                 Key(74, "Page up", 0x4b), Key(66, "Page down", 0x4e), Key(42, "Enter", 0x28)
+            ]);
+    }
+
+    private static SavedLayout BuildEdge(string platform)
+    {
+        var mod = Mod(platform);
+        var mac = platform == "macOS";
+        return Make("Microsoft Edge", platform,
+            "Tabs, favorites, Read Aloud, Immersive Reader and developer tools for Edge. The space bar scrolls a page at a time.",
+            "https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge", false,
+            [
+                Shortcut(40, "New tab", 0x17, mod), Shortcut(32, "Close tab", 0x1a, mod),
+                Shortcut(24, "Reopen closed tab", 0x17, mod, 0xe1), Shortcut(16, "Address bar", 0x0f, mod),
+                Shortcut(8, "Find on page", 0x09, mod), Key(0, "Developer tools", 0x45),
+                Shortcut(41, "Previous tab", 0x2b, 0xe0, 0xe1), Shortcut(33, "Next tab", 0x2b, 0xe0),
+                Shortcut(25, "Read Aloud", 0x18, mod, 0xe1), Key(17, "Immersive Reader", 0x42),
+                Shortcut(9, "Add to favorites", 0x07, mod), Key(1, "Enter", 0x28),
+                Shortcut(10, "Zoom out", 0x2d, mod), Shortcut(18, "Zoom in", 0x2e, mod),
+                Key(26, "Scroll down a page", 0x2c), Shortcut(2, "Mute tab", 0x10, 0xe0),
+                Action(0, "Volume down", "Volume down", true), Action(1, "Volume up", "Volume up", true),
+                mac ? Shortcut(50, "Back", 0x2f, mod) : Shortcut(50, "Back", 0x50, 0xe2),
+                mac ? Shortcut(58, "Forward", 0x30, mod) : Shortcut(58, "Forward", 0x4f, 0xe2),
+                Key(74, "Page up", 0x4b), Key(66, "Page down", 0x4e), Shortcut(42, "Favorites bar", 0x05, mod, 0xe1)
             ]);
     }
 

@@ -1,0 +1,135 @@
+@using SyntaxKeyboard.Core
+
+@* The action-type tabs and fields for one control. Renders no wrapper so the host's editor styles apply. *@
+<fieldset class="kind-tabs" disabled="@Disabled">
+    <legend>Action type</legend>
+    <div>
+        @foreach (var (value, label) in Draft.KindOptions)
+        {
+            <label class="kind-option"><input type="radio" name="@($"{IdPrefix}action-kind")" value="@value" checked="@(Draft.Kind == value)" @onchange="() => Edit(() => Draft.ChangeKind(value))" /><span>@label</span></label>
+        }
+    </div>
+</fieldset>
+@if (Draft.Kind is "key" or "shortcut")
+{
+    <label for="@($"{IdPrefix}key")">@(Draft.Kind == "shortcut" ? "Shortcut key" : "Key")</label>
+    <select id="@($"{IdPrefix}key")" value="@Draft.Usage" @onchange="e => Edit(() => Draft.Usage = byte.Parse(e.Value!.ToString()!))" disabled="@Disabled">
+        @foreach (var key in ActionCatalog.Keys.Where(k => Draft.Kind != "shortcut" || k.Usage < 0xe0))
+        {
+            <option value="@key.Usage">@key.Name</option>
+        }
+    </select>
+    <button class="capture-key" disabled="@Disabled" @onclick="() => capturing = true"
+            @onkeydown="CaptureKey" @onkeydown:preventDefault="@capturing">
+        @(capturing ? "Press a key here (Escape cancels)" : Draft.Kind == "shortcut" ? "Capture a shortcut" : "Capture a key")
+    </button>
+    @if (Draft.Kind == "shortcut")
+    {
+        <fieldset disabled="@Disabled"><legend>Modifiers</legend><div class="modifiers">
+            @foreach (var modifier in ModifierLabels)
+            {
+                var id = modifier.Key;
+                <label><input type="checkbox" checked="@Draft.Modifiers.Contains(id)" @onchange="e => Edit(() => { if (e.Value is true) Draft.Modifiers.Add(id); else Draft.Modifiers.Remove(id); })" />@modifier.Value</label>
+            }
+        </div></fieldset>
+    }
+}
+@if (Draft.Kind == "text")
+{
+    <label for="@($"{IdPrefix}macro-text")">Text to type</label>
+    <textarea id="@($"{IdPrefix}macro-text")" rows="4" maxlength="250" spellcheck="false" placeholder="e.g. Thanks for the review! :)" value="@Draft.Text"
+              @oninput="e => Edit(() => Draft.Text = e.Value?.ToString() ?? string.Empty)" disabled="@Disabled"></textarea>
+    <div class="field-row">
+        <label for="@($"{IdPrefix}text-delay")">Delay between keys</label>
+        <span class="unit-input"><input id="@($"{IdPrefix}text-delay")" type="number" min="1" max="1000" value="@Draft.TextDelay" disabled="@Disabled"
+                                        @onchange="e => Edit(() => Draft.TextDelay = int.TryParse(e.Value?.ToString(), out var value) ? Math.Clamp(value, 1, 1000) : 10)" /><small>ms</small></span>
+    </div>
+}
+@if (Draft.Kind is "shortcut" or "text")
+{
+    <div class="field-row">
+        <label for="@($"{IdPrefix}macro-repeat")">Repeat</label>
+        <span class="unit-input"><input id="@($"{IdPrefix}macro-repeat")" type="number" min="1" max="255" value="@Draft.Repeat" disabled="@Disabled"
+                                        @onchange="e => Edit(() => Draft.Repeat = int.TryParse(e.Value?.ToString(), out var value) ? Math.Clamp(value, 1, 255) : 1)" /><small>@(Draft.Repeat == 1 ? "time" : "times")</small></span>
+    </div>
+    @if (Draft.Problem is { } problem && !(Draft.Kind == "text" && Draft.Text.Length == 0))
+    {
+        <p class="field-error" role="alert">@problem</p>
+    }
+    <p class="hint">
+        @(Draft.Kind == "text" ? "US keyboard layout: up to 127 characters, fewer with capitals and symbols. " : "")Stored as a macro @MacroTarget@(Draft.MacroBytes is int bytes ? $" ({bytes} of {MacroData.MaxEventBytes} bytes)" : "").
+        Each profile has 16 macro slots.
+    </p>
+}
+@if (Draft.Kind == "special")
+{
+    <label for="@($"{IdPrefix}device-action")">Media, mouse, browser and system</label>
+    <select id="@($"{IdPrefix}device-action")" value="@Draft.Special" @onchange="e => Edit(() => Draft.Special = int.Parse(e.Value!.ToString()!))" disabled="@Disabled">
+        @foreach (var group in ActionCatalog.Actions.Select((a, i) => (a, i)).GroupBy(x => x.a.Group))
+        {
+            <optgroup label="@group.Key">
+                @foreach (var item in group) { <option value="@item.i">@item.a.Name</option> }
+            </optgroup>
+        }
+    </select>
+    <p class="hint">Media, app-launch and system actions depend on support from your operating system.</p>
+}
+@if (Draft.Kind == "none")
+{
+    <p class="hint">The control does nothing when pressed@(Draft.IsEncoder ? " or turned" : "").</p>
+}
+@if (Draft.Kind == "preserve")
+{
+    <p class="hint">This control contains a macro or action this app can't edit (for example mouse events from the vendor app). Its bytes stay untouched unless you pick another action type.</p>
+}
+@if (Draft.IsEncoder)
+{
+    <p class="hint">Knob turns support direct actions only. Use the knob press for a shortcut or typed text.</p>
+}
+
+@code {
+    private static readonly Dictionary<byte, string> ModifierLabels = new() { [0xe0] = "Ctrl", [0xe1] = "Shift", [0xe2] = "Alt / Option", [0xe3] = "Win / Cmd" };
+    private bool capturing;
+    private int revision = -1;
+
+    [Parameter, EditorRequired] public ActionDraft Draft { get; set; } = default!;
+    [Parameter] public bool Disabled { get; set; }
+    // Prefixes element ids and the radio group name, so several editors can share a page.
+    [Parameter] public string IdPrefix { get; set; } = "";
+    [Parameter] public string MacroTarget { get; set; } = "on the pad";
+    [Parameter] public EventCallback Changed { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (revision == Draft.Revision) return;
+        revision = Draft.Revision;
+        capturing = false;
+    }
+
+    private Task Edit(Action change)
+    {
+        var loaded = Draft.Revision;
+        change();
+        if (Draft.Revision == loaded) Draft.MarkModified();
+        return Changed.InvokeAsync();
+    }
+
+    private Task CaptureKey(KeyboardEventArgs e)
+    {
+        if (!capturing) return Task.CompletedTask;
+        if (e.Key == "Escape") { capturing = false; return Task.CompletedTask; }
+        var key = ActionCatalog.Keys.FirstOrDefault(k => k.Code == e.Code);
+        if (key is null || (Draft.Kind == "shortcut" && key.Usage >= 0xe0)) return Task.CompletedTask;
+        capturing = false;
+        return Edit(() =>
+        {
+            Draft.Usage = key.Usage;
+            if (Draft.Kind != "shortcut") return;
+            Draft.Modifiers.Clear();
+            if (e.CtrlKey) Draft.Modifiers.Add(0xe0);
+            if (e.ShiftKey) Draft.Modifiers.Add(0xe1);
+            if (e.AltKey) Draft.Modifiers.Add(0xe2);
+            if (e.MetaKey) Draft.Modifiers.Add(0xe3);
+        });
+    }
+}

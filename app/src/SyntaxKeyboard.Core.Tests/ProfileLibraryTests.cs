@@ -201,6 +201,124 @@ public sealed class ProfileLibraryTests
         }
     }
 
+    [Fact]
+    public async Task MappingEditsReplaceOrAddOneControlAndProtectOriginals()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"syntax-library-{Guid.NewGuid():N}");
+        try
+        {
+            var library = new ProfileLibrary(folder);
+            await library.EnsureDefaultsAsync();
+            var created = await library.CreateFromAsync(PresetGallery.All.First(), "Editing", "Windows");
+            var knobPress = created.Mappings.Single(m => m.Index == 2 && !m.IsEncoder);
+            var draft = new ActionDraft();
+            draft.Load(knobPress.Action, knobPress.Macro, false);
+            draft.ChangeKind("text");
+            draft.Text = "LGTM!";
+            var (action, macro) = draft.BuildMapping();
+            var updated = await library.UpdateMappingAsync(created.Id, new LayoutMapping(2, false, "  Approve PR  ", action, macro));
+            var saved = (await new ProfileLibrary(folder).ReadAsync()).Single(p => p.Id == created.Id);
+            Assert.Equal(created.Mappings.Length, saved.Mappings.Length);
+            var edited = saved.Mappings.Single(m => m.Index == 2 && !m.IsEncoder);
+            Assert.Equal("Approve PR", edited.Label);
+            Assert.Equal(new byte[] { 10, 0, 0, 0 }, edited.Action);
+            Assert.Equal("LGTM!", ActionCatalog.ParseMacro(edited.Macro!)!.Text);
+            Assert.All(saved.Mappings.Where(m => m != edited), m =>
+                Assert.Equal(created.Mappings.Single(c => c.Index == m.Index && c.IsEncoder == m.IsEncoder).Action, m.Action));
+
+            var sparse = updated with { Id = Guid.NewGuid(), Name = "Sparse", Mappings = [edited] };
+            await library.SaveNewAsync(sparse);
+            var added = await library.UpdateMappingAsync(sparse.Id, new LayoutMapping(40, false, "Escape", [2, 0x29, 0, 0]));
+            Assert.Equal(2, added.Mappings.Length);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => library.UpdateMappingAsync(created.Id, edited with { Label = "   " }));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => library.UpdateMappingAsync(created.Id, edited with { Label = new string('x', ProfileLibrary.MaxPurposeLength + 1) }));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => library.UpdateMappingAsync(PresetGallery.Factory.Id, edited));
+
+            var macroKeys = created.Mappings.Where(m => !m.IsEncoder).Take(16).Select(m => m.Index).ToHashSet();
+            var full = await library.CreateFromAsync(created with
+            {
+                Mappings = created.Mappings.Select(m => !m.IsEncoder && macroKeys.Contains(m.Index)
+                    ? m with { Action = [10, 0, 0, 0], Macro = ActionCatalog.Shortcut(4, [0xe0]) }
+                    : m with { Action = [2, 0x29, 0, 0], Macro = null }).ToArray()
+            }, "Full", "Windows");
+            Assert.Equal(16, full.Mappings.Count(m => m.Macro is not null));
+            var direct = full.Mappings.First(m => m.Macro is null && !m.IsEncoder);
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                library.UpdateMappingAsync(full.Id, direct with { Action = [10, 0, 0, 0], Macro = ActionCatalog.Shortcut(0x1d, [0xe0]) }));
+            Assert.Contains("16 macro slots", error.Message);
+            Assert.Empty(Directory.GetFiles(folder, "*.partial"));
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                foreach (var path in Directory.GetFiles(folder)) File.Delete(path);
+                Directory.Delete(folder);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task DeletingRemovesOnlyTheChosenSavedProfileAndKeepsOriginals()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"syntax-library-{Guid.NewGuid():N}");
+        try
+        {
+            var library = new ProfileLibrary(folder);
+            await library.EnsureDefaultsAsync();
+            var keep = await library.CreateFromAsync(PresetGallery.All.First(), "Keep", "Windows");
+            var remove = await library.CreateFromAsync(PresetGallery.All.First(), "Remove", "Windows");
+            await library.DeleteAsync(remove.Id);
+            var remaining = await new ProfileLibrary(folder).ReadAsync();
+            Assert.Equal(new[] { PresetGallery.Factory.Id, keep.Id }.Order(), remaining.Select(p => p.Id).Order());
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => library.DeleteAsync(PresetGallery.Factory.Id));
+            Assert.Contains("can't be deleted", error.Message);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => library.DeleteAsync(remove.Id));
+            Assert.Equal(2, (await library.ReadAsync()).Count);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                foreach (var path in Directory.GetFiles(folder)) File.Delete(path);
+                Directory.Delete(folder);
+            }
+        }
+    }
+
+    [Fact]
+    public void ActionDraftRoundTripsSavedMappingsAndKeepsUnknownBytes()
+    {
+        var shortcut = ActionCatalog.Shortcut(0x13, [0xe0, 0xe1], 2);
+        var draft = new ActionDraft();
+        draft.Load([10, 0, 0, 0], shortcut, false);
+        Assert.Equal("shortcut", draft.Kind);
+        Assert.Equal(0x13, draft.Usage);
+        Assert.Equal(new byte[] { 0xe0, 0xe1 }, draft.Modifiers.Order());
+        Assert.Equal(2, draft.Repeat);
+        var (action, macro) = draft.BuildMapping();
+        Assert.Equal(new byte[] { 10, 0, 0, 0 }, action);
+        Assert.Equal(shortcut.Encode(), macro!.Encode());
+        Assert.Equal("Ctrl+Shift+P \u00d72", draft.Describe());
+
+        byte[] unknown = [0x0d, 0x01, 0x02, 0x03];
+        draft.Load(unknown, null, false);
+        Assert.Equal("preserve", draft.Kind);
+        draft.ChangeKind("key");
+        draft.MarkModified();
+        var (keyAction, keyMacro) = draft.BuildMapping();
+        Assert.Equal(new byte[] { 2, 4, 0, 0 }, keyAction);
+        Assert.Null(keyMacro);
+        draft.ChangeKind("preserve");
+        Assert.False(draft.Modified);
+        Assert.Equal(unknown, draft.BuildMapping().Action);
+        Assert.Throws<InvalidOperationException>(() => draft.BuildAction());
+
+        draft.Load([2, 4, 0, 0], null, true);
+        Assert.DoesNotContain(draft.KindOptions, k => k.Value is "shortcut" or "text" or "preserve");
+    }
+
     [Theory]
     [InlineData("Windows")]
     [InlineData("macOS")]

@@ -87,6 +87,9 @@ p { color: var(--muted); margin: 8px 0; max-width: 70ch; }
 .library-heading select { width: auto; font-size: 11px; min-height: 32px; padding: 4px 8px; }
 .library-heading button { font-size: 11px; min-height: 30px; padding: 4px 8px; }
 .library-item { width: 100%; text-align: left; background: transparent; border-color: transparent; padding: 12px; display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.library-item:last-child { margin-bottom: 0; }
+.library-items { max-height: 460px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; scrollbar-gutter: stable; }
+.library-items:focus-visible { outline-offset: 0; }
 .library-item small { color: var(--muted); font-size: 11px; font-weight: 400; }
 .library-item.chosen { background: #373328; border-color: #9e843e; color: #ffe18a; }
 .save-layout { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
@@ -134,12 +137,32 @@ p { color: var(--muted); margin: 8px 0; max-width: 70ch; }
 .preview-heading h2 { margin: 0; }
 .preview-heading p { font-size: 11px; }
 .local-badge { border: 1px solid var(--line); color: var(--muted); padding: 4px 8px; border-radius: 5px; font-size: 10px; white-space: nowrap; }
-.mapping-table { max-height: 300px; overflow: auto; margin: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.mapping-table table { width: 100%; border-collapse: collapse; font-size: 11px; text-align: left; }
-.mapping-table th, .mapping-table td { padding: 8px 10px; border-bottom: 1px solid #2e3035; }
-.mapping-table thead th { position: sticky; top: 0; background: #24262a; color: #dddde0; font-weight: 600; }
-.mapping-table tbody th { color: var(--muted); font-weight: 400; }
-.mapping-table td:last-child { color: #ffe18a; }
+.profile-studio { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; margin: 22px 0 26px; }
+.profile-pad { min-width: 0; padding: 18px 18px 6px; border-radius: 12px; background: #0e0f11; }
+.profile-pad .pad-stage { margin: 0 auto; }
+.profile-pad .hint { margin: 12px 0 4px; text-align: center; max-width: none; }
+.editor.mapping-card { min-height: 0; padding: 20px; border: 1px solid var(--line); }
+.mapping-card .current-action { padding: 16px 0; }
+.mapping-card .editor-footer { margin-top: 24px; }
+.mapping-empty h3 { font-size: 17px; margin: 0 0 6px; }
+.mapping-empty p { font-size: 13px; line-height: 1.6; margin: 0; }
+.purpose-input { width: 100%; margin-bottom: 18px; padding: 9px 12px; color: var(--text); background: #282a2e; border: 1px solid #53555b; border-radius: 7px; }
+.purpose-input::placeholder { color: #8e9096; }
+.purpose-input + .field-error { margin: -8px 0 18px; }
+.mapping-facts { grid-template-columns: 88px minmax(0, 1fr); margin: 18px 0 0; font-size: 13px; }
+.mapping-facts dd { overflow-wrap: anywhere; }
+.mapping-facts dd:last-of-type { color: #ffe18a; }
+.delete-profile { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); max-width: 520px; }
+button.danger-link { background: transparent; border-color: transparent; color: #ff9fb3; min-height: 34px; padding: 4px 0; font-size: 12px; }
+button.danger-link:hover:not(:disabled) { background: transparent; border-color: transparent; color: #ffd3dd; text-decoration: underline; text-underline-offset: 3px; }
+button.danger { background: #8c2f45; border-color: #b04a62; color: #fff2f5; }
+button.danger:hover:not(:disabled) { background: #a3394f; border-color: #d0617a; }
+.delete-confirm { padding: 14px 16px; border: 1px solid #ab6978; border-radius: 9px; background: #2b1d21; }
+.delete-confirm strong { color: #ffd3dd; font-size: 13px; }
+.delete-confirm p { font-size: 12px; margin: 6px 0 12px; color: #e7c4cc; }
+.delete-confirm > div { display: flex; justify-content: flex-end; gap: 8px; }
+.delete-confirm button { font-size: 12px; min-height: 36px; padding: 6px 12px; }
+@media (max-width: 1280px) { .profile-studio { grid-template-columns: minmax(0, 1fr); } }
 .slot-picker { margin: 0 0 12px; }
 .slot-picker legend { color: var(--text); font-weight: 600; }
 .slot-options { display: flex; flex-wrap: wrap; gap: 8px; }
