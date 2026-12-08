@@ -29,6 +29,14 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     private int followFrom = -1;
     private bool followWarned;
     private int[] held = [];
+    // The last contents read from each onboard slot, used to tell whether a rule's profile is already there.
+    private readonly ProfileSnapshot?[] seen = new ProfileSnapshot?[2];
+    // The profile this app last loaded into each slot of the pad identified by loadedOn. Kept in memory only.
+    private readonly object loadedLock = new();
+    private readonly Guid?[] loaded = new Guid?[2];
+    private string? loadedOn;
+    private IReadOnlyList<SavedLayout> profiles = [];
+    private int profilesRevision = -1;
 
     public KeyboardSession? Session { get; private set; }
     public bool DeviceLost => deviceLost;
@@ -68,7 +76,38 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         : IsDemo ? "Demo connected: rules affect only the simulated pad."
         : !CanWrite ? "Waiting for a writable USB connection and verified pad state."
         : HasDraft ? "Paused during editing. Apply or cancel the change to resume."
-        : $"Watching the focused app. General uses slot {Switching.FallbackSlot + 1}.";
+        : $"Watching the focused app. General uses slot {Switching.FallbackSlot + 1}{(Switching.FallbackProfileId is { } id ? $" with {ProfileName(id)}" : "")}.";
+
+    private string ProfileName(Guid id) =>
+        FindProfile(id)?.Name ?? (profilesRevision < 0 ? "its saved profile" : "a deleted profile");
+
+    private SavedLayout? FindProfile(Guid id) =>
+        profiles.FirstOrDefault(p => p.Id == id) ?? (id == PresetGallery.Factory.Id ? PresetGallery.Factory : null);
+
+    /// <summary>The profile this app last loaded into <paramref name="slot"/> of the connected pad, if any.</summary>
+    public Guid? LoadedProfile(byte slot)
+    {
+        lock (loadedLock) return Session?.Device.Id == loadedOn ? loaded[slot] : null;
+    }
+
+    /// <summary>Records a profile the editor loaded into a slot so the slot can be shown as that profile, or as edited.</summary>
+    public void RecordLoaded(byte slot, Guid profileId)
+    {
+        SetLoaded(slot, profileId);
+        RaiseChanged();
+    }
+
+    private void SetLoaded(byte slot, Guid profileId)
+    {
+        if (slot > 1) throw new ArgumentOutOfRangeException(nameof(slot));
+        lock (loadedLock)
+        {
+            var device = Session?.Device.Id;
+            if (device != loadedOn) Array.Clear(loaded);
+            loadedOn = device;
+            loaded[slot] = profileId;
+        }
+    }
 
     public string SlotLabel => Session is null ? "Pad not connected"
         : ActiveSlot is { } slot ? $"Onboard slot {slot + 1} active{(IsDemo ? " (demo)" : "")}" : "Pad connected";
@@ -332,13 +371,39 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
             changed = true;
         }
         var session = Session;
-        var slot = policy.Observe(Switching, app, ActiveSlot ?? 0, CanWrite && !HasDraft, time.GetUtcNow());
-        if (slot is null || session is null) return changed;
+        if (session is { Snapshot: { } shown, NeedsReload: false }) seen[shown.Profile] = shown;
+        var canSwitch = CanWrite && !HasDraft;
+        if (canSwitch && Switching.Enabled && Switching.ProfileIds().Any() && library.Revision != profilesRevision)
+        {
+            var revision = library.Revision;
+            try { profiles = await library.ReadAsync(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.LogError(ex, "Reading saved profiles for automatic switching failed");
+                PauseWithError(ex.Message);
+                Notice?.Invoke($"Automatic switching paused: {ex.Message}", true);
+                return true;
+            }
+            profilesRevision = revision;
+            changed = true;
+        }
+        var target = policy.Observe(Switching, app, WorkFor, canSwitch, time.GetUtcNow());
+        if (target is null || session is null) return changed;
+        var work = WorkFor(target);
         policy.Reset();
         try
         {
-            await session.SwitchProfileAsync(slot.Value, cancellationToken);
-            Notice?.Invoke($"Onboard slot {slot + 1} is active for {DisplayName(app!.Identity)}.", false);
+            var name = DisplayName(app!.Identity);
+            if (work == AppSwitchWork.Load)
+            {
+                var profile = await LoadProfileAsync(session, target, name, cancellationToken);
+                Notice?.Invoke($"Onboard slot {target.Slot + 1} has {profile.Name} for {name}.", false);
+            }
+            else
+            {
+                await session.SwitchProfileAsync(target.Slot, cancellationToken);
+                Notice?.Invoke($"Onboard slot {target.Slot + 1} is active for {name}.", false);
+            }
         }
         catch (Exception ex) when (IsDeviceError(ex))
         {
@@ -347,6 +412,31 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
             Notice?.Invoke($"Automatic switching paused: {ex.Message}", true);
         }
         return true;
+    }
+
+    // A rule without a profile keeps whatever is in its slot. A rule with one loads it when the slot holds anything else.
+    private AppSwitchWork WorkFor(AppSwitchTarget target)
+    {
+        var holds = target.ProfileId is not { } id ||
+            FindProfile(id) is { } profile && seen[target.Slot] is { } content && profile.Matches(content);
+        return !holds ? AppSwitchWork.Load : target.Slot == ActiveSlot ? AppSwitchWork.None : AppSwitchWork.Switch;
+    }
+
+    // Loads only the records that differ (see KeyboardSession.ApplyLayoutToProfileAsync), with a recovery backup first.
+    private async Task<SavedLayout> LoadProfileAsync(KeyboardSession session, AppSwitchTarget target, string application,
+        CancellationToken cancellationToken)
+    {
+        var id = target.ProfileId!.Value;
+        var profile = (await library.ReadAsync()).FirstOrDefault(p => p.Id == id)
+            ?? (id == PresetGallery.Factory.Id ? PresetGallery.Factory : null)
+            ?? throw new InvalidOperationException($"The profile chosen for {application} was deleted. Choose another one in App switching.");
+        await session.ApplyLayoutToProfileAsync(profile, target.Slot, cancellationToken);
+        // Without this check a profile the pad can't hold would be loaded again on every focus change.
+        if (session.Snapshot is not { } after || after.Profile != target.Slot || !profile.Matches(after))
+            throw new IOException($"Onboard slot {target.Slot + 1} doesn't match {profile.Name} after loading it. Reload the pad and check it.");
+        seen[target.Slot] = after;
+        SetLoaded(target.Slot, id);
+        return profile;
     }
 
     // The pad's own profile keys (the knob press from the factory) change the slot without the app. Show the slot the
@@ -439,9 +529,13 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
             previous.KeysChanged -= OnKeys;
             Session = null;
             await previous.DisposeAsync();
+            // A new demo pad starts from factory settings, so nothing loaded into the old one is still there.
+            if (previous.Device.Id == "demo")
+                lock (loadedLock) { Array.Clear(loaded); loadedOn = null; }
         }
         Session = next;
         deviceLost = false;
+        Array.Clear(seen);
         policy.Reset();
         held = [];
         ClearFollow();

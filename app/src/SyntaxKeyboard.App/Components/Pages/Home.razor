@@ -64,6 +64,7 @@
     <div hidden="@(activeTab != "switching")">
         <AppSwitchingPanel Settings="@Pad.Switching" Busy="@busy" Ready="@Pad.SwitchingReady" Paused="@(Pad.Pause != SwitchingPause.None)"
                            Status="@Pad.SwitchingStatus" LastApplication="@Pad.LastApplication" Preferences="@Pad.Preferences"
+                           Profiles="@(profilesLoaded ? profiles : null)"
                            SaveSettings="SaveSwitchSettings" OpenSettings='() => ShowTab("settings")' Resume="ResumeSwitching" Pause="PauseSwitching" />
     </div>
 
@@ -81,18 +82,54 @@
     <section class="workspace">
         <div class="pad-area">
             <div class="pad-toolbar">
-                <div class="profiles" role="group" aria-label="Active device profile">
-                    @for (byte p = 0; p < 2; p++)
+                <div class="slot-controls">
+                    <div class="profiles" role="group" aria-label="Active device profile">
+                        @for (byte p = 0; p < 2; p++)
+                        {
+                            var profile = p;
+                            <button class="@(snapshot.Profile == p ? "active" : "")"
+                                    disabled="@(busy || !CanWrite || snapshot.Profile == p || dirty)" @onclick="() => SwitchProfile(profile)">
+                                Onboard slot @(p + 1)
+                            </button>
+                        }
+                    </div>
+                    @if (session is not null && profilesLoaded)
                     {
-                        var profile = p;
-                        <button class="@(snapshot.Profile == p ? "active" : "")"
-                                disabled="@(busy || !CanWrite || snapshot.Profile == p || dirty)" @onclick="() => SwitchProfile(profile)">
-                            Onboard slot @(p + 1)
-                        </button>
+                        var holds = CurrentSlot;
+                        <div class="slot-profile">
+                            <div class="slot-profile-state" role="status" title="@(holds.Profile is null ? "These mappings don't match any saved profile." : holds.Edited ? "Changed since this profile was loaded." : null)">
+                                <small>Slot @(snapshot.Profile + 1) holds</small>
+                                @if (session.NeedsReload)
+                                {
+                                    <strong>Reload to check</strong>
+                                }
+                                else
+                                {
+                                    <span><strong>@(holds.Profile?.Name ?? "Custom mappings")</strong>@if (holds.Edited) { <span class="slot-badge">Edited</span> }</span>
+                                }
+                            </div>
+                            <select @key="profiles" aria-label="@($"Profile for onboard slot {snapshot.Profile + 1}")" value="@pendingProfile" @onchange="ChooseProfile" disabled="@(busy || !CanWrite || dirty)">
+                                <option value="">Load a profile...</option>
+                                @ProfileOptions.For(profiles)
+                            </select>
+                        </div>
                     }
                 </div>
                 <label class="check"><input type="checkbox" @bind="pressToSelect" disabled="@(busy || session is null || dirty)" /> Press pad to select</label>
             </div>
+            @if (PendingLayout is { } pending && session is not null)
+            {
+                <div class="slot-load-confirm" role="group" aria-labelledby="slot-load-title" aria-describedby="slot-load-detail">
+                    <div>
+                        <strong id="slot-load-title">Load @pending.Name into onboard slot @(snapshot.Profile + 1)?</strong>
+                        <p id="slot-load-detail">@LoadSummary(pending)</p>
+                    </div>
+                    <div class="confirm-actions">
+                        <button disabled="@busy" @onclick="CancelPendingProfile">Cancel</button>
+                        <button class="primary" disabled="@(busy || !CanWrite || dirty)" @onclick="LoadPendingProfile">Load into slot @(snapshot.Profile + 1)</button>
+                    </div>
+                </div>
+            }
             <PadBoard Lights="@PadLights" Selected="@selected" Held="@held" Describe="DescribeControl" Disabled="PadControlDisabled"
                       OnSelect="Select" Status="@PadStatus" Overlay="@(session is null ? OfflineOverlay : null)" />
             <div class="pad-caption">
@@ -163,14 +200,83 @@
     private string message = "Plug in with USB, then scan. Your keyboard keeps its settings when this app is closed.";
     private readonly ActionDraft draft = new();
 
-    private Task ShowTab(string tab)
+    // Saved profiles for the Keyboard picker and App switching rules. The Profiles tab keeps its own list.
+    private IReadOnlyList<SavedLayout> profiles = Array.Empty<SavedLayout>();
+    private bool profilesLoaded;
+    private int profilesRevision = -1;
+    private string pendingProfile = "";
+    private (ProfileSnapshot Snapshot, IReadOnlyList<SavedLayout> Profiles, Guid? Loaded, SlotProfile Result)? slotCache;
+
+    private async Task ShowTab(string tab)
     {
         activeTab = tab;
         Pad.WatchFocusedApp = tab == "switching";
         if (tab is "profiles" or "gallery") profileRefreshToken++;
         if (tab == "lighting") lightingRefreshToken++;
-        return Task.CompletedTask;
+        // Profiles can be created, edited or deleted in their tab without going through the controller.
+        await RefreshProfilesAsync(force: true);
     }
+
+    private async Task RefreshProfilesAsync(bool force = false)
+    {
+        if (!force && profilesLoaded && Library.Revision == profilesRevision) return;
+        try
+        {
+            await Library.EnsureDefaultsAsync();
+            var revision = Library.Revision;
+            profiles = await Library.ReadAsync();
+            profilesRevision = revision;
+            profilesLoaded = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The Profiles tab shows the problem and how to fix it.
+            Logger.LogError(ex, "Saved profiles could not be read");
+            profilesLoaded = false;
+        }
+        if (PendingLayout is null) pendingProfile = "";
+    }
+
+    private SlotProfile CurrentSlot
+    {
+        get
+        {
+            var loaded = Pad.LoadedProfile(snapshot.Profile);
+            if (slotCache is { } cached && ReferenceEquals(cached.Snapshot, snapshot) && ReferenceEquals(cached.Profiles, profiles) && cached.Loaded == loaded)
+                return cached.Result;
+            var result = SlotProfile.Identify(snapshot, profiles, loaded);
+            slotCache = (snapshot, profiles, loaded, result);
+            return result;
+        }
+    }
+
+    private SavedLayout? PendingLayout => ProfileOptions.Parse(pendingProfile) is { } id ? profiles.FirstOrDefault(p => p.Id == id) : null;
+
+    private void ChooseProfile(ChangeEventArgs e) => pendingProfile = e.Value as string ?? "";
+
+    private void CancelPendingProfile() => pendingProfile = "";
+
+    private Task LoadPendingProfile()
+    {
+        if (PendingLayout is not { } layout) return Task.CompletedTask;
+        pendingProfile = "";
+        return LoadLayout((layout, snapshot.Profile));
+    }
+
+    private string LoadSummary(SavedLayout layout)
+    {
+        var slot = snapshot.Profile;
+        if (layout.Matches(snapshot)) return $"Onboard slot {slot + 1} already matches it, so nothing will be written.";
+        var lighting = layout.Lighting is null ? "keeps its lighting" : $"applies its lighting ({layout.Lighting.Name})";
+        var automation = AutomationLoadsInto(slot)
+            ? $" App switching also loads profiles into slot {slot + 1} and may replace this one when a matching app is focused."
+            : "";
+        return $"Replaces the slot's mappings and macros and {lighting}. Only what differs is written, after a recovery backup. Don't use the pad while it loads.{automation}";
+    }
+
+    private bool AutomationLoadsInto(byte slot) => Pad.SwitchingReady && Pad.Switching.Enabled &&
+        (Pad.Switching.Rules.Any(r => r.Slot == slot && r.ProfileId is not null) ||
+         (Pad.Switching.FallbackSlot == slot && Pad.Switching.FallbackProfileId is not null));
     private HashSet<int> held = [];
     private CancellationTokenSource? lightingPreviewCountdownCancellation;
     private Task? lightingPreviewCountdown;
@@ -187,6 +293,7 @@
         if (Pad.Preferences.ConnectAutomatically)
             message = "Plug in your pad with a USB cable and it connects automatically. Your keyboard keeps its settings when this app is closed.";
         if (Pad.StartupProblem is { } problem) { error = true; message = problem; }
+        await RefreshProfilesAsync();
         await SyncFromPad();
     }
 
@@ -207,10 +314,11 @@
             knownSession = current;
             snapshot = next;
             if (sessionChanged) pressToSelect = false;
-            if (profileChanged) { selected = null; dirty = false; held.Clear(); }
+            if (profileChanged) { selected = null; dirty = false; held.Clear(); pendingProfile = ""; }
             else if (selected is not null && !dirty) LoadEditor(selected);
             if (libraryPanel is not null) await libraryPanel.RefreshAsync();
         }
+        await RefreshProfilesAsync();
         StateHasChanged();
     }
 
@@ -236,7 +344,7 @@
 
     private Task SaveSwitchSettings(AppSwitchSettings settings) => Run("Saving app switching rules locally...",
         () => Pad.SaveSwitchingAsync(lease!, settings),
-        "Rules saved. Automatic switching only selects onboard slots; it never loads layouts.");
+        "Rules saved. Rules with a profile load it into their slot when needed; the rest only select a slot.");
 
     private async Task SavePreferences(AppPreferences preferences)
     {
@@ -432,6 +540,7 @@
         try
         {
             await session.ApplyLayoutToProfileAsync(request.Layout, request.Slot);
+            Pad.RecordLoaded(request.Slot, request.Layout.Id);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
         {

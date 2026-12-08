@@ -408,6 +408,67 @@ public sealed class ProfileLibraryTests
     }
 
     [Fact]
+    public async Task ReloadingWhatTheSlotAlreadyHoldsWritesNothing()
+    {
+        var demo = new DemoTransport();
+        var backups = new MemoryBackups();
+        await using var session = new KeyboardSession(demo, backups);
+        await session.LoadAsync();
+        var layout = PresetGallery.All.First(p => p.Mappings.Any(m => m.Macro is not null)) with
+        {
+            Lighting = LightingGallery.All.Single(s => s.Mode == 4)
+        };
+        await session.ApplyLayoutToProfileAsync(layout, 0);
+        Assert.True(layout.Matches(session.Snapshot!));
+        backups.Saved.Clear();
+        demo.Requests.Clear();
+
+        await session.ApplyLayoutToProfileAsync(layout, 0);
+
+        Assert.DoesNotContain(demo.Requests, p => p[2] < 0x80);
+        Assert.Empty(backups.Saved);
+        Assert.True(layout.Matches(session.Snapshot!));
+
+        var key = layout.Mappings.First(m => m.Macro is null && !m.IsEncoder);
+        var changed = layout with { Mappings = layout.Mappings.Select(m => m == key ? m with { Action = [2, 0x73, 0, 0] } : m).ToArray() };
+        await session.ApplyLayoutToProfileAsync(changed, 0);
+        var write = Assert.Single(demo.Requests, p => p[2] < 0x80);
+        Assert.Equal(key.Index * 4, write[5] | write[6] << 8);
+        Assert.Single(backups.Saved);
+    }
+
+    [Fact]
+    public void SlotsAreIdentifiedByContentAndTheLastLoadedProfile()
+    {
+        var factory = ActionCatalog.Factory();
+        var f24 = SavedLayout.Capture(factory, "F24", "Windows") with { Mappings = [new LayoutMapping(40, false, "F24", [2, 0x73, 0, 0])] };
+        var copy = PresetGallery.Factory with { Id = Guid.NewGuid(), Name = "My factory", IsOriginal = false };
+        SavedLayout[] profiles = [PresetGallery.Factory, copy, f24];
+
+        Assert.Equal(new SlotProfile(copy, false), SlotProfile.Identify(factory, profiles, null));
+        Assert.Equal(new SlotProfile(PresetGallery.Factory, false), SlotProfile.Identify(factory, profiles, PresetGallery.Factory.Id));
+
+        var withF24 = factory with { Keys = factory.Keys.ToArray() };
+        new byte[] { 2, 0x73, 0, 0 }.CopyTo(withF24.Keys, 40 * 4);
+        Assert.Equal(new SlotProfile(f24, false), SlotProfile.Identify(withF24, profiles, f24.Id));
+
+        var edited = withF24 with { Keys = withF24.Keys.ToArray() };
+        edited.Keys[40 * 4 + 1] = 0x72;
+        Assert.Equal(new SlotProfile(f24, true), SlotProfile.Identify(edited, profiles, f24.Id));
+        Assert.Equal(new SlotProfile(null, false), SlotProfile.Identify(edited, profiles, null));
+
+        // Attached lighting is part of the profile: the header must select its mode and the record must match.
+        var lit = f24 with { Lighting = LightingGallery.All.Single(s => s.Mode == 4) };
+        Assert.False(lit.Matches(withF24));
+        var header = withF24.LightHeader.ToArray();
+        header[0] = (byte)((header[0] & 0xc0) | 4);
+        var modes = withF24.LightModes.Select(m => m.ToArray()).ToArray();
+        Assert.False(lit.Matches(withF24 with { LightHeader = header }));
+        modes[3] = lit.Lighting!.Record!.ToArray();
+        Assert.True(lit.Matches(withF24 with { LightHeader = header, LightModes = modes }));
+    }
+
+    [Fact]
     public async Task LoadingIntoActiveSlotDoesNotSwitchProfiles()
     {
         var demo = new DemoTransport();

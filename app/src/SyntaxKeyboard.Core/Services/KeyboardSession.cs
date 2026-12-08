@@ -254,8 +254,13 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
                     var fingerprint = Convert.ToHexString(encoded);
                     if (!macroSlots.TryGetValue(fingerprint, out var slot))
                     {
-                        slot = Enumerable.Range(0, 16).FirstOrDefault(s =>
-                            !assignedMacros.ContainsKey(s) && fresh.Macros[s].Encode().SequenceEqual(encoded), -1);
+                        // Keep the key on its own slot when that already holds this macro, so reloading writes nothing.
+                        var currentAction = fresh.Action(mapping.Control);
+                        slot = currentAction is [10, 0, < 16, 0] && !assignedMacros.ContainsKey(currentAction[2]) &&
+                            fresh.Macros[currentAction[2]].Encode().SequenceEqual(encoded) ? currentAction[2] : -1;
+                        if (slot < 0)
+                            slot = Enumerable.Range(0, 16).FirstOrDefault(s =>
+                                !assignedMacros.ContainsKey(s) && fresh.Macros[s].Encode().SequenceEqual(encoded), -1);
                         if (slot < 0)
                             slot = Enumerable.Range(0, 16).FirstOrDefault(s => !assignedMacros.ContainsKey(s) &&
                                 protectedReferences[s] == 0 && (fresh.Macros[s].Events.Length == 0 || totalReferences[s] > 0), -1);
@@ -268,6 +273,14 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
                 desired[mapping.Control] = value;
             }
             var rewrittenMacros = assignedMacros.Where(pair => !fresh.Macros[pair.Key].Encode().SequenceEqual(pair.Value.Encode())).ToArray();
+            // Only records that differ are written; the pad keeps every write, so an identical reload writes nothing.
+            var current = desired.Keys.ToDictionary(c => c, fresh.Action);
+            var writeLighting = layout.Lighting is { } scene && !scene.MatchesPad(fresh);
+            if (rewrittenMacros.Length == 0 && !writeLighting && desired.All(pair => current[pair.Key].SequenceEqual(pair.Value)))
+            {
+                Snapshot = fresh;
+                return;
+            }
             RecoveryPath = await backups.SaveAsync(fresh, ct);
 
             async Task WriteVerified(byte command, byte arg, int address, byte[] bytes)
@@ -283,14 +296,17 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
             {
                 var old = fresh.Action(control);
                 if (old[0] == 10 && rewrittenMacros.Any(pair => pair.Key == old[2]))
+                {
                     await WriteVerified(4, 0, control.Index * 4, new byte[4]);
+                    current[control] = new byte[4];
+                }
             }
             foreach (var pair in rewrittenMacros)
                 await WriteVerified(8, (byte)pair.Key, 0, pair.Value.Encode());
-            foreach (var pair in desired)
+            foreach (var pair in desired.Where(pair => !current[pair.Key].SequenceEqual(pair.Value)))
                 await WriteVerified((byte)(pair.Key.IsEncoder ? 5 : 4), 0, pair.Key.Index * 4, pair.Value);
             var expectedHeader = fresh.LightHeader.ToArray();
-            if (layout.Lighting is { } lighting)
+            if (writeLighting && layout.Lighting is { } lighting)
             {
                 await WriteLightingAsync(lighting, fresh, ct, WriteVerified);
                 expectedHeader[0] = (byte)((expectedHeader[0] & 0xc0) | lighting.Mode);
@@ -301,7 +317,7 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
             foreach (var pair in assignedMacros) Verify(pair.Value.Encode(), Snapshot.Macros[pair.Key].Encode());
             if (layout.Lighting is { Mode: < 9 } chosen) Verify(chosen.Record!, Snapshot.LightModes[chosen.Mode - 1]);
             VerifyOnlyTargetsChanged(fresh, Snapshot, desired.Keys, rewrittenMacros.Select(pair => pair.Key),
-                layout.Lighting is { Mode: < 9 } active ? [active.Mode - 1] : [], layout.Lighting is null ? null : expectedHeader);
+                writeLighting && layout.Lighting is { Mode: < 9 } active ? [active.Mode - 1] : [], writeLighting ? expectedHeader : null);
         }
         catch { if (mutationStarted) NeedsReload = true; throw; }
         finally { gate.Release(); }

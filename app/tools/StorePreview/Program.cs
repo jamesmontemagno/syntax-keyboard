@@ -15,17 +15,20 @@ var switching = new AppSwitchStore(Path.Combine(data, "AppSwitching.json"));
 await profiles.EnsureDefaultsAsync();
 var calm = LightingGallery.All.Single(s => s.Mode == 4) with { Id = Guid.NewGuid(), Name = "Calm blue" };
 await lights.SaveAsync(calm);
+var created = new Dictionary<string, Guid>();
 foreach (var platform in new[] { "Windows", "macOS" })
 {
     foreach (var name in new[] { "VS Code", "Microsoft Teams", "GitHub Copilot app" })
     {
         var source = PresetGallery.All.Single(p => p.Name == name && p.Platform == platform);
         var layout = await profiles.CreateFromAsync(source, $"{name} / {platform}", platform);
+        created[layout.Name] = layout.Id;
         if (name == "VS Code") await profiles.SetLightingAsync(layout.Id, calm);
     }
 }
 await switching.SaveAsync(new(false, 0,
-    [new("Code.exe", 0), new("ms-teams.exe", 1), new("slack.exe", 1)]));
+    [new("Code.exe", 0, ProfileId: created["VS Code / Windows"]), new("ms-teams.exe", 1, ProfileId: created["Microsoft Teams / Windows"]),
+     new("slack.exe", 1)]));
 builder.Services.AddSingleton(profiles);
 builder.Services.AddSingleton(lights);
 builder.Services.AddSingleton(switching);

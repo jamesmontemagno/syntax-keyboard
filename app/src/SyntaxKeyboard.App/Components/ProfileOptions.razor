@@ -1,0 +1,28 @@
+@using SyntaxKeyboard.Core
+@code {
+    // Rendered inline rather than as a child component, so a bound <select> already has these options when Blazor sets its value.
+    public static RenderFragment For(IEnumerable<SavedLayout> profiles)
+    {
+        var all = profiles.ToArray();
+        var own = all.Where(p => !p.IsOriginal).ToArray();
+        var originals = all.Where(p => p.IsOriginal).ToArray();
+        return @<text>
+            @if (own.Length > 0)
+            {
+                <optgroup label="Your profiles">
+                    @foreach (var profile in own) { <option value="@Key(profile.Id)">@profile.Name</option> }
+                </optgroup>
+            }
+            @if (originals.Length > 0)
+            {
+                <optgroup label="Originals">
+                    @foreach (var profile in originals) { <option value="@Key(profile.Id)">@profile.Name</option> }
+                </optgroup>
+            }
+        </text>;
+    }
+
+    public static string Key(Guid? id) => id?.ToString("N") ?? "";
+
+    public static Guid? Parse(string? key) => Guid.TryParseExact(key, "N", out var id) ? id : null;
+}

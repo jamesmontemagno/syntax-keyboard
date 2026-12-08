@@ -8,13 +8,18 @@ public sealed class ProfileLibrary(string directory)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     public const int MaxPurposeLength = 60;
+    private int revision;
     public string DirectoryPath => directory;
+    /// <summary>Increases whenever this library writes or deletes a profile, so readers can cache the list.</summary>
+    public int Revision => Volatile.Read(ref revision);
 
     public async Task EnsureDefaultsAsync()
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, $"{PresetGallery.Factory.Id:N}.json");
-        if (!File.Exists(path)) await WriteOriginalAsync(path, JsonSerializer.Serialize(PresetGallery.Factory, JsonOptions));
+        if (File.Exists(path)) return;
+        await WriteOriginalAsync(path, JsonSerializer.Serialize(PresetGallery.Factory, JsonOptions));
+        Interlocked.Increment(ref revision);
     }
 
     public async Task CaptureInitialAsync(HidDeviceInfo device, ProfileSnapshot snapshot, CancellationToken ct)
@@ -37,6 +42,7 @@ public sealed class ProfileLibrary(string directory)
             Description = "Mappings when this slot was first read by this installation. Not necessarily factory settings. A full version-1 backup is kept in Profiles/Originals."
         };
         await WriteOriginalAsync(path, JsonSerializer.Serialize(layout, JsonOptions), ct);
+        Interlocked.Increment(ref revision);
     }
 
     private static async Task WriteOriginalAsync(string path, string json, CancellationToken ct = default)
@@ -84,6 +90,7 @@ public sealed class ProfileLibrary(string directory)
         await using (var stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             await JsonSerializer.SerializeAsync(stream, layout, JsonOptions);
         File.Move(partial, path);
+        Interlocked.Increment(ref revision);
     }
 
     public async Task<SavedLayout> CreateFromAsync(SavedLayout source, string name, string platform)
@@ -143,6 +150,7 @@ public sealed class ProfileLibrary(string directory)
     {
         var current = await ReadEditableAsync(profileId, "Original profiles are preserved and can't be deleted.");
         File.Delete(Path.Combine(directory, $"{current.Id:N}.json"));
+        Interlocked.Increment(ref revision);
     }
 
     private async Task<SavedLayout> ReadEditableAsync(Guid profileId, string originalMessage)
@@ -164,6 +172,7 @@ public sealed class ProfileLibrary(string directory)
             await using (var stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 await JsonSerializer.SerializeAsync(stream, layout, JsonOptions);
             File.Move(partial, path, overwrite: true);
+            Interlocked.Increment(ref revision);
         }
         finally
         {

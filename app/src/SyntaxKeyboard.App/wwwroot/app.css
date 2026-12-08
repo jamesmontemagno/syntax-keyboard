@@ -67,7 +67,9 @@ p { color: var(--muted); margin: 8px 0; max-width: 70ch; }
 .library-panel { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 26px; }
 .switching-settings { padding: 0 24px 24px; max-width: 900px; }
 .switching-rules { margin: 24px 0; border-top: 1px solid var(--line); padding-top: 16px; }
-.rule-row { display: grid; grid-template-columns: minmax(180px, 1fr) 150px 100px; gap: 12px; align-items: center; margin-bottom: 12px; }
+.rule-row { display: grid; grid-template-columns: minmax(180px, 1fr) 120px minmax(170px, 230px) 96px; gap: 12px; align-items: center; margin-bottom: 12px; }
+.rule-note { margin: -4px 0 12px; padding: 9px 12px; border-left: 3px solid #9e843e; border-radius: 0 7px 7px 0; background: #26231b; color: #ffe4a0; font-size: 12px; line-height: 1.55; }
+.rule-note.problem { border-left-color: #d0617a; background: #2b1d21; color: #ffd3dd; }
 .rule-heading { color: var(--muted); font-size: 12px; }
 .rule-row input { min-width: 0; width: 100%; padding: 9px 12px; color: var(--text); background: #282a2e; border: 1px solid #53555b; border-radius: 7px; }
 .rule-row input::placeholder { color: var(--muted); }
@@ -108,9 +110,10 @@ p { color: var(--muted); margin: 8px 0; max-width: 70ch; }
 .preference-note { display: block; margin-top: 4px; color: #ffe4a0; }
 .preference button.ghost { margin: 6px 0 0 -10px; color: var(--yellow); }
 @media (max-width: 700px) {
-    .rule-row { grid-template-columns: minmax(120px, 1fr) 110px; }
-    .rule-row button { grid-column: 1 / -1; justify-self: start; }
-    .rule-heading > :last-child, .fallback-rule > :last-child { display: none; }
+    .rule-row { grid-template-columns: 110px minmax(0, 1fr); }
+    .rule-row > :first-child, .rule-row button { grid-column: 1 / -1; }
+    .rule-row button { justify-self: start; }
+    .rule-heading, .fallback-rule > :last-child { display: none; }
     .app-tabs { gap: 14px; }
     .palette-editor { grid-template-columns: repeat(2, minmax(110px, 1fr)); }
 }
@@ -212,6 +215,19 @@ button.danger:hover:not(:disabled) { background: #a3394f; border-color: #d0617a;
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 32px; align-items: start; }
 .pad-area { container-type: inline-size; }
 .pad-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; gap: 12px; flex-wrap: wrap; }
+.slot-controls { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; min-width: 0; }
+.slot-profile { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.slot-profile-state { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.slot-profile-state small { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.slot-profile-state > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.slot-profile-state strong { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.slot-badge { flex-shrink: 0; padding: 1px 7px; border: 1px solid #9e843e; border-radius: 999px; color: #ffe18a; font-size: 11px; font-weight: 600; }
+.slot-profile select { width: auto; max-width: 230px; min-height: 36px; padding: 5px 10px; font-size: 13px; }
+.slot-load-confirm { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: -12px 0 24px; padding: 14px 16px; border: 1px solid #9e843e; border-radius: 9px; background: #26231b; }
+.slot-load-confirm strong { color: #ffe18a; font-size: 13px; }
+.slot-load-confirm p { max-width: 70ch; margin: 4px 0 0; color: #e9dfc4; font-size: 12px; line-height: 1.55; }
+.slot-load-confirm .confirm-actions { display: flex; gap: 8px; }
+.slot-load-confirm button { min-height: 36px; padding: 6px 14px; font-size: 13px; }
 .profiles { display: flex; gap: 4px; padding: 4px; background: #24262a; border-radius: 9px; }
 .profiles button { border-color: transparent; background: transparent; min-height: 32px; padding: 5px 15px; }
 .profiles .active { background: #45413a; color: #ffe18a; opacity: 1; }

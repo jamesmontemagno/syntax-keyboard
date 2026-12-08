@@ -154,6 +154,88 @@ public sealed class PadControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task ARuleWithAProfileLoadsItOnceAfterFocusSettlesAndThenOnlySwitches()
+    {
+        var profile = await SaveProfileAsync("F24 profile", F24);
+        await SaveRulesAsync(new(true, 0, [new("Code.exe", 1, "VS Code", profile.Id)]));
+        await using var pad = await CreateAsync();
+        var notices = new List<(string Text, bool Error)>();
+        pad.Notice += (text, error) => notices.Add((text, error));
+        provider.Devices.Add(Usb);
+        foreground.Current = new("Code.exe");
+        await pad.TickAsync();
+        var demo = provider.Opened[^1];
+        time.Advance(TimeSpan.FromSeconds(2));
+        await pad.TickAsync();
+        Assert.Equal((byte)0, pad.ActiveSlot);
+        Assert.DoesNotContain(demo.Requests, p => p[2] < 0x80);
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        await pad.TickAsync();
+        Assert.Equal((byte)1, pad.ActiveSlot);
+        Assert.Equal(F24, pad.Session!.Snapshot!.Action(Key1));
+        Assert.Equal(profile.Id, pad.LoadedProfile(1));
+        Assert.Null(pad.LoadedProfile(0));
+        Assert.Contains(notices, n => !n.Error && n.Text == "Onboard slot 2 has F24 profile for VS Code.");
+
+        foreground.Current = new("notepad.exe");
+        await TickForAsync(pad, 1);
+        Assert.Equal((byte)0, pad.ActiveSlot);
+
+        // Slot 2 still holds the profile, so coming back is a plain slot switch after a second.
+        demo.Requests.Clear();
+        foreground.Current = new("Code.exe");
+        await TickForAsync(pad, 1);
+        Assert.Equal((byte)1, pad.ActiveSlot);
+        Assert.Equal(2, Assert.Single(demo.Requests, p => p[2] < 0x80)[2]);
+        Assert.Equal(SwitchingPause.None, pad.Pause);
+    }
+
+    [Fact]
+    public async Task ProfilesSharingASlotRewriteOnlyTheirDifferences()
+    {
+        var profile = await SaveProfileAsync("F24 profile", F24);
+        await SaveRulesAsync(new(true, 0, [new("Code.exe", 0, null, profile.Id)], FallbackProfileId: PresetGallery.Factory.Id));
+        await using var pad = await CreateAsync();
+        provider.Devices.Add(Usb);
+        foreground.Current = new("notepad.exe");
+        await TickForAsync(pad, 4);
+        var demo = provider.Opened[^1];
+        // The demo pad starts with factory settings, which General already wants.
+        Assert.DoesNotContain(demo.Requests, p => p[2] < 0x80);
+
+        foreground.Current = new("Code.exe");
+        await TickForAsync(pad, 3);
+        var write = Assert.Single(demo.Requests, p => p[2] < 0x80);
+        Assert.Equal(4, write[2]);
+        Assert.Equal(Key1.Index * 4, write[5] | write[6] << 8);
+        Assert.Equal(profile.Id, pad.LoadedProfile(0));
+
+        demo.Requests.Clear();
+        foreground.Current = new("notepad.exe");
+        await TickForAsync(pad, 3);
+        write = Assert.Single(demo.Requests, p => p[2] < 0x80);
+        Assert.Equal(ActionCatalog.Factory().Action(Key1), write[8..12]);
+        Assert.Equal(PresetGallery.Factory.Id, pad.LoadedProfile(0));
+        Assert.Equal((byte)0, pad.ActiveSlot);
+        Assert.Equal(SwitchingPause.None, pad.Pause);
+    }
+
+    [Fact]
+    public async Task ARuleWhoseProfileWasDeletedPausesWithoutWriting()
+    {
+        await SaveRulesAsync(new(true, 0, [new("Code.exe", 1, "VS Code", Guid.NewGuid())]));
+        await using var pad = await CreateAsync();
+        provider.Devices.Add(Usb);
+        foreground.Current = new("Code.exe");
+        await TickForAsync(pad, 3);
+        Assert.Equal(SwitchingPause.Error, pad.Pause);
+        Assert.Contains("deleted", pad.PauseReason);
+        Assert.Equal((byte)0, pad.ActiveSlot);
+        Assert.DoesNotContain(provider.Opened[^1].Requests, p => p[2] < 0x80);
+    }
+
+    [Fact]
     public async Task RuleNamesAreOptionalAndValidated()
     {
         var path = Path.Combine(folder, "AppSwitching.json");
@@ -164,6 +246,32 @@ public sealed class PadControllerTests : IDisposable
         Assert.Throws<InvalidDataException>(() => new AppSwitchSettings(true, 0, [new("Code.exe", 1, "VS\nCode")]).Validate());
         Assert.Equal("Visual Studio Code", KnownApplications.NameOf("code", mac: false));
         Assert.Equal("Visual Studio Code", KnownApplications.NameOf("com.microsoft.VSCode", mac: true));
+    }
+
+    private static readonly byte[] F24 = [2, 0x73, 0, 0];
+    private static readonly Control Key1 = Control.All.Single(c => c.Index == 40 && !c.IsEncoder);
+
+    private async Task<SavedLayout> SaveProfileAsync(string name, byte[] action)
+    {
+        var layout = SavedLayout.Capture(ActionCatalog.Factory(), name, "Windows") with
+        {
+            Mappings = [new LayoutMapping(Key1.Index, false, name, action)]
+        };
+        await new ProfileLibrary(Path.Combine(folder, "Profiles")).SaveNewAsync(layout);
+        return layout;
+    }
+
+    private Task SaveRulesAsync(AppSwitchSettings settings) =>
+        new AppSwitchStore(Path.Combine(folder, "AppSwitching.json")).SaveAsync(settings);
+
+    private async Task TickForAsync(PadController pad, int seconds)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            await pad.TickAsync();
+            time.Advance(TimeSpan.FromSeconds(1));
+        }
+        await pad.TickAsync();
     }
 
     private async Task<PadController> CreateAsync()

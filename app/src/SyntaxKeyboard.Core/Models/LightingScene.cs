@@ -67,6 +67,14 @@ public sealed record LightingScene(Guid Id, string Name, string Description, byt
         return this with { Record = repaired };
     }
 
+    /// <summary>True when the slot already shows this scene: the header selects its mode and the mode record holds its settings.</summary>
+    public bool MatchesPad(ProfileSnapshot snapshot)
+    {
+        var scene = ForPad();
+        return (snapshot.LightHeader[0] & 0x3f) == scene.Mode &&
+            (scene.Mode == 9 || snapshot.LightModes[scene.Mode - 1].SequenceEqual(scene.Record!));
+    }
+
     public static LightingScene Capture(ProfileSnapshot snapshot, string name, bool isOriginal = false)
     {
         var mode = (byte)(snapshot.LightHeader[0] & 0x3f);
