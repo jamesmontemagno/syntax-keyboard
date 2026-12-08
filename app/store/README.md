@@ -34,13 +34,14 @@ submitting to production.
 The application remains on its existing SDK **11.0.100**. Commands run under
 `app/global.json`. Desktop workloads are pinned to **11.0.100.1**.
 The [matching Apple release](https://github.com/dotnet/macios/releases/tag/dotnet-11.0.1xx-xcode27.2.11039)
-requires **Xcode 27.2**. Neither an arbitrary `macos-latest` image nor the
-reference project's older Xcode selection is assumed compatible.
+requires **Xcode 27.2**. The standard `macos-latest` image only has Xcode 26.x,
+so the Mac workflow runs on GitHub's hosted `xcode-27` image (`xcode-27-arm64`,
+the same label the reference project uses), which includes Xcode 27.0-27.2.
 
 The actions install .NET and the pinned MAUI workload; `setup-xcode` selects an
-already installed Xcode, it does not download one. The default `macos-latest`
-runner must therefore have Xcode 27.2. If it does not, set repository variable
-`MACOS_RUNNER` to a suitable runner label. Do not silently downgrade Xcode, the
+already installed Xcode, it does not download one. If the `xcode-27` image ever
+drops Xcode 27.2, set repository variable `MACOS_RUNNER` to a runner label that
+has it. Do not silently downgrade Xcode, the
 SDK, or required architectures to make a run green.
 
 Use an ephemeral runner for Apple signing, not a personal/shared interactive
@@ -105,7 +106,7 @@ Repository variables:
 | `MICROSOFT_STORE_PRODUCT_ID` | Partner Center application/product ID used by the submission API |
 | `MICROSOFT_STORE_FLIGHT_ID` | Existing **Internal Testing** flight ID |
 | `APPLE_BUNDLE_ID` | Optional override; defaults to `com.refractored.syntaxkeyboard` |
-| `MACOS_RUNNER` | Optional label of an isolated runner with Xcode 27.2; defaults to `macos-latest` |
+| `MACOS_RUNNER` | Optional label of an isolated runner with Xcode 27.2; defaults to GitHub's hosted `xcode-27` image |
 
 Set secrets directly in GitHub or with `gh secret set <name>` using standard
 input or a secure local prompt. Do not put credential literals in command history.
