@@ -56,11 +56,11 @@ class ReleaseTests(unittest.TestCase):
 
     @patch("subprocess.run")
     @patch("subprocess.check_output")
-    def test_mac_package_checks_requested_build_number(self, check_output, run):
-        entitlements = plistlib.dumps({"com.apple.security.app-sandbox": True,
-                                     "com.apple.security.device.usb": True})
+    def test_mac_package_checks_requested_build_number_and_webview_entitlement(self, check_output, run):
+        entitlements = {"com.apple.security.app-sandbox": True,
+                        "com.apple.security.device.usb": True}
         check_output.side_effect = lambda command, **kwargs: (
-            "x86_64 arm64" if command[0] == "lipo" else entitlements
+            "x86_64 arm64" if command[0] == "lipo" else plistlib.dumps(entitlements)
         )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "build"
@@ -79,6 +79,14 @@ class ReleaseTests(unittest.TestCase):
             environment = {"BUNDLE_ID": "com.example.keyboard", "VERSION": "1.2.3",
                            "BUILD_NUMBER": "42", "GITHUB_RUN_NUMBER": "17"}
             with patch.dict(os.environ, environment), patch.object(sys, "argv", [str(script), str(root), str(output)]):
+                for network_client in (None, False):
+                    with self.subTest(network_client=network_client):
+                        if network_client is not None:
+                            entitlements["com.apple.security.network.client"] = network_client
+                        with self.assertRaisesRegex(ValueError, "com.apple.security.network.client"):
+                            runpy.run_path(str(script))
+                        self.assertFalse(output.exists())
+                entitlements["com.apple.security.network.client"] = True
                 runpy.run_path(str(script))
                 self.assertEqual((output / "SyntaxKeyboard.pkg").read_bytes(), b"package")
                 with patch.dict(os.environ, {"BUILD_NUMBER": "43"}), self.assertRaisesRegex(ValueError, "identity/version"):
