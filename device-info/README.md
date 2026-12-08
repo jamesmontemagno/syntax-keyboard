@@ -68,6 +68,7 @@ The vendor software is copyrighted and is **not** included in this repository.
 - Lighting colors are **R, G, B**: `ff 00 00` / `00 ff 00` / `00 00 ff` showed red / green / blue with one color enabled.
 - **Constant** mode shows the color selected in the record's enable mask, not necessarily color 1.
 - The LEDs only refresh when the lighting **header** is written, so write the mode record first.
+- On firmware **2.3.0400**, a controlled red/green palette test showed that modes 1, 2, 4, 5 and 6 use enabled palette colors; modes 3, 7 and 8 render their own spectrum and ignore the saved palette. Mode 2 fills the keys in physical order and clears them in reverse. Mode 3 shows a moving spectrum; mode 4 breathes one color; mode 5 breathes through enabled colors; mode 6 fills then clears in key order and advances to the next enabled color; modes 7 and 8 transition through firmware-generated colors. The test records were restored and read back byte-for-byte.
 - Knob press = matrix index 2 (factory: LED mode cycle); joystick press = index 42 (factory: Enter).
 - Effect names from the app match what the pad does.
 - Input report 5 streams the switch matrix: byte row+1, bit col is set while index row*8 + col is held (keys 1 and 6
@@ -91,7 +92,7 @@ The vendor software is copyrighted and is **not** included in this repository.
 - **Macro repeat modes.** The app offers "until released", "until pressed again" and "N times". Only the count (header word) is mapped.
 - **Macro delay units** are assumed to be milliseconds.
 - **Bank 1 of the key table** (indexes 160+) holds a generic full-keyboard Fn layer that this pad doesn't seem to use.
-- **Seven-color effects:** exactly how the enable mask affects each effect.
+- **Effect direction and speed:** this lighting test confirmed color and motion patterns at one setting, but did not map every speed/direction value or every effect's palette-mask behavior across all firmware versions.
 - **Undecoded reads** (raw values in probe-reads.txt): `81` (3 bytes, middle byte drifts `de`/`df`, maybe battery),
   `82` arg 1/5/6, `86` (20 bytes), `87` (24 bytes), `8a` arg 1/5, `f1` arg 1.
 - **Lighting header high bits** (`0x80`/`0x40` in the mode byte) are preserved but not understood.

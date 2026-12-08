@@ -37,6 +37,8 @@ public static class LightingRecord
 public sealed record LightingScene(Guid Id, string Name, string Description, byte Mode, byte[]? Record,
     int Version = 1, bool IsOriginal = false)
 {
+    public static bool UsesColorPalette(byte mode) => mode is 1 or 2 or 4 or 5 or 6;
+
     public static IReadOnlyDictionary<byte, string> Modes { get; } = new Dictionary<byte, string>
     {
         [1] = "Constant", [2] = "Flowing water", [3] = "Mono water", [4] = "Breathing",
@@ -125,16 +127,19 @@ public static partial class LightingGallery
     private static readonly ProfileSnapshot Factory = ActionCatalog.Factory();
     private static readonly string[] Names =
     [
-        "Constant / Syntax Amber", "Flowing Water / Blue", "Mono Water / Ice",
-        "Breathing / Calm", "Cycle Breathing", "Enraptured", "Neon Spectrum", "Ambilight"
+        "Constant / Syntax Amber", "Flowing Water / Blue", "Mono Water / Spectrum",
+        "Breathing / Calm", "Cycle Breathing", "Enraptured", "Neon / Spectrum", "Ambilight / Spectrum"
     ];
 
     private static readonly string[] Descriptions =
     [
-        "A warm constant-color starting point.", "A blue palette for the flowing-water firmware effect.",
-        "A cool palette for the mono-water firmware effect.", "A restrained blue palette for breathing.",
+        "A warm constant-color starting point.",
+        "A blue palette for the firmware's key-by-key fill and reverse-clear effect.",
+        "The firmware generates a moving spectrum; saved palette colors are ignored.",
+        "A restrained blue palette for breathing.",
         "A multicolor starting palette for cycle breathing.", "A multicolor starting palette for enraptured.",
-        "A seven-color palette for the neon firmware effect.", "The factory-selected effect and record."
+        "The firmware generates its own color transitions; saved palette colors are ignored.",
+        "The firmware generates its own color wash; saved palette colors are ignored."
     ];
 
     public static LightingScene FactoryDefault { get; } =
@@ -158,7 +163,7 @@ public static partial class LightingGallery
                 baseRecord[5 + color * 3] = green;
                 baseRecord[6 + color * 3] = blue;
             }
-            baseRecord[3] = (byte)(index is 1 or 4 ? 1 : 0x7f);
+            baseRecord[3] = (byte)(index is 1 or 4 ? 1 : LightingScene.UsesColorPalette(mode) ? 0x7f : 0);
             var scene = new LightingScene(Guid.NewGuid(), Names[index - 1], Descriptions[index - 1],
                 mode, baseRecord);
             scene.Validate();
@@ -190,7 +195,8 @@ public static partial class LightingGallery
     private static (byte Red, byte Green, byte Blue)[] Palette(int mode) => mode switch
     {
         1 => [(255, 198, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)],
-        2 or 3 => [(22, 111, 190), (53, 190, 222), (11, 42, 91), (30, 78, 131), (70, 190, 220), (12, 72, 140), (30, 120, 200)],
+        2 => [(22, 111, 190), (53, 190, 222), (11, 42, 91), (30, 78, 131), (70, 190, 220), (12, 72, 140), (30, 120, 200)],
+        3 or 7 or 8 => [(0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)],
         4 => [(48, 86, 155), (79, 159, 203), (11, 42, 91), (30, 78, 131), (70, 190, 220), (12, 72, 140), (30, 120, 200)],
         _ => [(255, 198, 0), (61, 190, 220), (228, 70, 109), (111, 91, 214), (255, 139, 43), (56, 184, 132), (235, 231, 217)]
     };

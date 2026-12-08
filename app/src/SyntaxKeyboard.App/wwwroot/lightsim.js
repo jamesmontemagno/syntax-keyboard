@@ -1,6 +1,5 @@
-// On-screen look-alikes of the W909's built-in lighting effects, for choosing colors and speeds before anything is sent
-// to the keyboard. The real animations run in firmware and haven't been captured, so these are approximations:
-// they follow the saved mode record (brightness, speed, direction, enabled colors), not a measurement of the LEDs.
+// On-screen approximations of the W909's built-in lighting effects, informed by hardware observations. The real
+// animations run in firmware; palette handling and motion can still vary by firmware version.
 //
 // Used only by the desktop app (padlights.js). Colors are [r, g, b] in 0..255.
 
@@ -11,7 +10,6 @@ const W909LightSim = (() => {
   const smooth = (k) => k * k * (3 - 2 * k);
   const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   const scale = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-  const hash = (n) => frac(Math.sin(n * 127.1 + 311.7) * 43758.5453);
   const hsv = (h) => {
     const f = (n) => { const k = (n + frac(h) * 6) % 6; return 255 * (1 - Math.max(0, Math.min(k, 4 - k, 1))); };
     return [f(5), f(3), f(1)];
@@ -32,11 +30,11 @@ const W909LightSim = (() => {
     joystick: { x: 7.325, y: 4.15, r: 0.6 },
   };
   PAD.keys.forEach((k) => { k.nx = k.x / PAD.w; k.ny = k.y / PAD.h; });
+  const KEY_ORDER = new Map(PAD.keys.map((key, index) => [key.i, index]));
 
   // rec = the 25-byte mode record [speed 0-7, direction (1 = reverse), brightness 0-5 stored inverted (0 = brightest),
   // color mask, 7 x (R, G, B)]. Returns null for LED off (mode 9) and anything else that isn't an effect. No enabled
-  // colors means a rainbow (the factory Ambilight record has an empty palette and lights up on the pad), except
-  // Constant, which shows color 1.
+  // colors means a rainbow fallback for palette-based effects; Constant shows color 1.
   function config(mode, rec) {
     if (!rec || rec.length < 25 || mode < 1 || mode > 8) return null;
     const colors = [];
@@ -44,9 +42,9 @@ const W909LightSim = (() => {
     const level = 0.3 + (0.7 * (5 - Math.min(5, rec[2]))) / 5;
     if (mode === 1) {
       const first = colors[0] || [rec[4], rec[5], rec[6]]; // Constant shows the lowest enabled color
-      return { mode, level, rate: 0, dir: 0, colors: [first] };
+      return { mode, level, rate: 0, speed: 0, dir: 0, colors: [first] };
     }
-    return { mode, level, rate: 0.12 + Math.min(7, rec[0]) * 0.11, dir: rec[1] === 1 ? 1 : 0, colors };
+    return { mode, level, rate: 0.12 + Math.min(7, rec[0]) * 0.11, speed: Math.min(7, rec[0]), dir: rec[1] === 1 ? 1 : 0, colors };
   }
 
   const palette = (c, pos) => {
@@ -56,21 +54,29 @@ const W909LightSim = (() => {
     const p = frac(pos) * n, i = Math.floor(p);
     return mix(c.colors[i % n], c.colors[(i + 1) % n], smooth(p - i));
   };
-  const pick = (c, h) => (c.colors.length ? c.colors[Math.floor(h * c.colors.length) % c.colors.length] : hsv(h));
   const breath = (ph) => 0.08 + 0.92 * (0.5 - 0.5 * Math.cos(TAU * ph));
 
   // Color of one key at time t (seconds): led = { i: matrix index, nx, ny: 0..1 across the case }.
   function sample(c, t, led) {
     if (!c) return [0, 0, 0];
     const x = led.nx ?? led.x ?? 0.5, y = led.ny ?? led.y ?? 0.5, id = led.i ?? 0;
-    const ph = t * c.rate, s = c.dir ? -1 : 1;
+    const ph = t * c.rate, s = c.dir ? -1 : 1, order = KEY_ORDER.get(id) ?? 0;
     let col = AMBER, k = 1;
     switch (c.mode) {
       case 1: col = c.colors[0]; break;
-      case 2: col = palette(c, ph * 0.8 + s * x * 0.9); break; // flowing water: the palette drifts across the pad
-      case 3: // mono water: one color, a brightness ripple travelling across
-        col = c.colors[0] || AMBER;
-        k = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(TAU * (ph * 0.8 + s * x * 0.9)));
+      case 2: { // firmware fills keys in physical order, then clears them in reverse
+        const count = PAD.keys.length, stepDuration = 0.24 - Math.min(7, c.speed) * 0.014;
+        const phase = (t / stepDuration) % (count * 2), step = Math.floor(phase), fraction = phase - step;
+        const litCount = step < count ? step + 1 : count - (step - count + 1);
+        const sequenceOrder = c.dir ? count - 1 - order : order;
+        col = palette(c, ph * 0.8 + s * order / Math.max(1, count - 1));
+        if (sequenceOrder < litCount) k = 1;
+        else if (sequenceOrder === litCount) k = step < count ? smooth(fraction) : 1 - smooth(fraction);
+        else k = 0;
+        break;
+      }
+      case 3: // the firmware generates a moving spectrum and ignores the stored palette
+        col = hsv(ph * 0.45 + s * x);
         break;
       case 4: col = c.colors[0] || AMBER; k = breath(ph); break;
       case 5: { // cycle breathing: the next palette color on every breath
@@ -79,18 +85,21 @@ const W909LightSim = (() => {
         k = breath(ph);
         break;
       }
-      case 6: { // enraptured: keys twinkle on their own beat
-        const slot = t * (0.6 + c.rate * 1.6) + id * 0.37, cell = Math.floor(slot);
-        col = pick(c, hash(cell * 3.3 + id));
-        k = hash(cell * 1.31 + id * 7.7) > 0.45 ? Math.sin(Math.PI * (slot - cell)) ** 2 : 0.04;
+      case 6: { // enraptured: fill in key order, clear in reverse, then advance the palette
+        const count = PAD.keys.length, stepDuration = 0.24 - Math.min(7, c.speed) * 0.014;
+        const phase = t / stepDuration, cycle = Math.floor(phase / (count * 2));
+        const stepPhase = phase % (count * 2), step = Math.floor(stepPhase), fraction = stepPhase - step;
+        const litCount = step < count ? step + 1 : count - (step - count + 1);
+        col = c.colors.length ? c.colors[cycle % c.colors.length] : hsv(cycle * 0.17);
+        if (order < litCount) k = 1;
+        else if (order === litCount) k = step < count ? smooth(fraction) : 1 - smooth(fraction);
+        else k = 0;
         break;
       }
-      case 7: { // neon: hard-edged blocks of the palette chase across the pad
-        const n = c.colors.length || 6, pos = Math.floor((ph * 1.4 + s * x * 1.2) * n);
-        col = c.colors.length ? c.colors[((pos % n) + n) % n] : hsv(pos / 6);
+      case 7: // neon cycles its own spectrum without the brightness dip of a breathing effect
+        col = hsv(s * ph * 0.2);
         break;
-      }
-      case 8: col = palette(c, ph * 0.4 + s * (x * 0.4 + y * 0.2)); break; // ambilight: a slow wash
+      case 8: col = hsv(ph * 0.12 + s * (x * 0.4 + y * 0.2)); break; // ambilight: a slow firmware-generated spectrum wash
     }
     return scale(col, clamp(c.level * k, 0, 1));
   }

@@ -54,6 +54,25 @@ public sealed class LightingTests
     }
 
     [Fact]
+    public void BlueAndAuroraThemesUseAnEffectThatConsumesTheirPalettes()
+    {
+        Assert.Equal((byte)2, LightingGallery.Themes.Single(t => t.Name == "Code blue").Mode);
+        Assert.Equal((byte)2, LightingGallery.Themes.Single(t => t.Name == "Aurora").Mode);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    [InlineData(5, true)]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    [InlineData(8, false)]
+    public void PaletteSupportMatchesObservedFirmwareEffects(byte mode, bool usesPalette) =>
+        Assert.Equal(usesPalette, LightingScene.UsesColorPalette(mode));
+
+    [Fact]
     public void SceneEditorChangesOnlySupportedBrightnessSpeedDirectionAndSevenRgbColors()
     {
         var source = LightingGallery.All.Single(s => s.Mode == 4);
