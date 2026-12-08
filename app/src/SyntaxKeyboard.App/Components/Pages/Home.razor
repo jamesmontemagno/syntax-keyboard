@@ -125,17 +125,18 @@
             {
                 <div class="editor-heading"><span class="selected-legend">@selected.Legend</span><div><h2>@selected.Name</h2><p>@(selected.IsEncoder ? "Encoder action" : $"Matrix {selected.Index}")</p></div></div>
                 <div class="current-action"><span>On the pad</span><strong>@DescribeControl(selected)</strong></div>
-                <label for="action-kind">Action type</label>
-                <select id="action-kind" value="@kind" @onchange="ChangeKind" disabled="@(busy || !CanWrite)">
-                    <option value="key">Keyboard key</option>
-                    @if (!selected.IsEncoder) { <option value="shortcut">Shortcut</option> }
-                    <option value="special">Device action</option>
-                    <option value="none">Disabled</option>
-                    @if (kind == "preserve") { <option value="preserve">Existing action (preserved)</option> }
-                </select>
+                <fieldset class="kind-tabs" disabled="@(busy || !CanWrite)">
+                    <legend>Action type</legend>
+                    <div>
+                        @foreach (var (value, label) in KindOptions(selected))
+                        {
+                            <label class="kind-option"><input type="radio" name="action-kind" value="@value" checked="@(kind == value)" @onchange="() => ChangeKind(value)" /><span>@label</span></label>
+                        }
+                    </div>
+                </fieldset>
                 @if (kind is "key" or "shortcut")
                 {
-                    <label for="key">Key</label>
+                    <label for="key">@(kind == "shortcut" ? "Shortcut key" : "Key")</label>
                     <select id="key" value="@usage" @onchange="ChangeKey" disabled="@(busy || !CanWrite)">
                         @foreach (var key in ActionCatalog.Keys.Where(k => kind != "shortcut" || k.Usage < 0xe0))
                         {
@@ -144,7 +145,7 @@
                     </select>
                     <button class="capture-key" disabled="@(busy || !CanWrite)" @onclick="() => capturing = true"
                             @onkeydown="CaptureKey" @onkeydown:preventDefault="@capturing">
-                        @(capturing ? "Press a key here (Escape cancels)" : "Capture a key")
+                        @(capturing ? "Press a key here (Escape cancels)" : kind == "shortcut" ? "Capture a shortcut" : "Capture a key")
                     </button>
                     @if (kind == "shortcut")
                     {
@@ -155,12 +156,35 @@
                                 <label><input type="checkbox" checked="@modifiers.Contains(id)" @onchange="e => ToggleModifier(id, e)" />@modifier.Value</label>
                             }
                         </div></fieldset>
-                        <p class="hint">Stored as a one-shot macro. Each profile has 16 macro slots.</p>
                     }
+                }
+                @if (kind == "text")
+                {
+                    <label for="macro-text">Text to type</label>
+                    <textarea id="macro-text" rows="4" maxlength="250" spellcheck="false" placeholder="e.g. Thanks for the review! :)" value="@text" @oninput="ChangeText" disabled="@(busy || !CanWrite)"></textarea>
+                    <div class="field-row">
+                        <label for="text-delay">Delay between keys</label>
+                        <span class="unit-input"><input id="text-delay" type="number" min="1" max="1000" value="@textDelay" @onchange="ChangeDelay" disabled="@(busy || !CanWrite)" /><small>ms</small></span>
+                    </div>
+                }
+                @if (kind is "shortcut" or "text")
+                {
+                    <div class="field-row">
+                        <label for="macro-repeat">Repeat</label>
+                        <span class="unit-input"><input id="macro-repeat" type="number" min="1" max="255" value="@repeat" @onchange="ChangeRepeat" disabled="@(busy || !CanWrite)" /><small>@(repeat == 1 ? "time" : "times")</small></span>
+                    </div>
+                    @if (MacroProblem is { } problem && !(kind == "text" && text.Length == 0))
+                    {
+                        <p class="field-error" role="alert">@problem</p>
+                    }
+                    <p class="hint">
+                        @(kind == "text" ? "US keyboard layout: up to 127 characters, fewer with capitals and symbols. " : "")Stored as a macro on the pad@(MacroBytes is int bytes ? $" ({bytes} of {MacroData.MaxEventBytes} bytes)" : "").
+                        Each profile has 16 macro slots.
+                    </p>
                 }
                 @if (kind == "special")
                 {
-                    <label for="device-action">Device action</label>
+                    <label for="device-action">Media, mouse, browser and system</label>
                     <select id="device-action" value="@special" @onchange="ChangeSpecial" disabled="@(busy || !CanWrite)">
                         @foreach (var group in ActionCatalog.Actions.Select((a, i) => (a, i)).GroupBy(x => x.a.Group))
                         {
@@ -171,17 +195,21 @@
                     </select>
                     <p class="hint">Media, app-launch and system actions depend on support from your operating system.</p>
                 }
+                @if (kind == "none")
+                {
+                    <p class="hint">The control does nothing when pressed@(selected.IsEncoder ? " or turned" : "").</p>
+                }
                 @if (kind == "preserve")
                 {
-                    <p class="hint">This control contains an existing macro or unknown action. Its bytes stay untouched unless you choose a replacement action type.</p>
+                    <p class="hint">This control contains a macro or action this app can't edit (for example mouse events from the vendor app). Its bytes stay untouched unless you pick another action type.</p>
                 }
                 @if (selected.IsEncoder)
                 {
-                    <p class="hint">Knob turns support direct actions only. Use the knob press for a shortcut.</p>
+                    <p class="hint">Knob turns support direct actions only. Use the knob press for a shortcut or typed text.</p>
                 }
                 <div class="editor-footer">
                     <p>@(dirty ? "Unsaved change - only in this editor" : "No pending changes")</p>
-                    <div><button disabled="@(busy || !dirty)" @onclick="CancelEdit">Cancel</button><button class="primary" disabled="@(busy || !dirty || !CanWrite || kind == "preserve")" @onclick="Apply">Apply to pad</button></div>
+                    <div><button disabled="@(busy || !dirty)" @onclick="CancelEdit">Cancel</button><button class="primary" disabled="@(busy || !dirty || !CanWrite || kind == "preserve" || MacroProblem is not null)" @onclick="Apply">Apply to pad</button></div>
                 </div>
             }
         </aside>
@@ -201,9 +229,11 @@
     private int profileRefreshToken, lightingRefreshToken;
     private bool busy, error, dirty, pressToSelect, disposed, capturing, deviceLost;
     private string message = "Plug in with USB, then scan. Your keyboard keeps its settings when this app is closed.";
-    private string kind = "key";
+    private string kind = "key", loadedKind = "key";
     private byte usage = 4;
     private int special;
+    private string text = "";
+    private int textDelay = 10, repeat = 1;
 
     private Task ShowTab(string tab)
     {
@@ -432,12 +462,64 @@
         kind = action.All(b => b == 0) ? "none" : action[0] == 2 ? "key" : special >= 0 ? "special" : "preserve";
         special = Math.Max(0, special);
         modifiers.Clear(); capturing = false;
+        text = ""; textDelay = 10; repeat = 1;
+        if (!control.IsEncoder && action[0] == 0x0a && action[2] < 16 && ActionCatalog.ParseMacro(snapshot.Macros[action[2]]) is { } macro)
+        {
+            repeat = Math.Clamp(macro.Repeat, 1, 255);
+            if (macro.Kind == MacroKind.Shortcut)
+            {
+                kind = "shortcut"; usage = macro.Usage;
+                modifiers.UnionWith(macro.Modifiers.Select(m => (byte)(0xe0 + (m - 0xe0) % 4)));
+            }
+            else
+            {
+                kind = "text"; text = macro.Text!; textDelay = Math.Clamp(macro.Delay, 1, 1000);
+            }
+        }
+        loadedKind = kind;
         dirty = false;
     }
 
-    private void ChangeKind(ChangeEventArgs e) { kind = e.Value?.ToString() ?? "preserve"; dirty = true; if (kind == "shortcut" && usage >= 0xe0) usage = 4; }
+    private static readonly (string Value, string Label)[] AllKinds =
+        [("key", "Key"), ("shortcut", "Shortcut"), ("text", "Type text"), ("special", "Media & more"), ("none", "Disable")];
+    private IEnumerable<(string, string)> KindOptions(Control control) =>
+        AllKinds.Where(k => !control.IsEncoder || k.Value is not ("shortcut" or "text"))
+            .Concat(loadedKind == "preserve" ? ((string Value, string Label)[])[("preserve", "Keep as is")] : []);
+
+    private MacroData? BuildMacro() => kind switch
+    {
+        "shortcut" => ActionCatalog.Shortcut(usage, modifiers, repeat),
+        "text" => ActionCatalog.TypeText(text, textDelay, repeat),
+        _ => null
+    };
+    private string? MacroProblem
+    {
+        get
+        {
+            try { _ = BuildMacro(); return null; }
+            catch (ArgumentException ex) { return ex.Message; }
+        }
+    }
+    private int? MacroBytes
+    {
+        get
+        {
+            try { return BuildMacro()?.Events.Length; }
+            catch (ArgumentException) { return null; }
+        }
+    }
+
+    private void ChangeKind(string value)
+    {
+        if (value == "preserve" && selected is not null) { LoadEditor(selected); return; }
+        kind = value; dirty = true;
+        if (kind == "shortcut" && usage >= 0xe0) usage = 4;
+    }
     private void ChangeKey(ChangeEventArgs e) { usage = byte.Parse(e.Value!.ToString()!); dirty = true; }
     private void ChangeSpecial(ChangeEventArgs e) { special = int.Parse(e.Value!.ToString()!); dirty = true; }
+    private void ChangeText(ChangeEventArgs e) { text = e.Value?.ToString() ?? ""; dirty = true; }
+    private void ChangeDelay(ChangeEventArgs e) { textDelay = int.TryParse(e.Value?.ToString(), out var value) ? Math.Clamp(value, 1, 1000) : 10; dirty = true; }
+    private void ChangeRepeat(ChangeEventArgs e) { repeat = int.TryParse(e.Value?.ToString(), out var value) ? Math.Clamp(value, 1, 255) : 1; dirty = true; }
     private void ToggleModifier(byte modifier, ChangeEventArgs e) { if (e.Value is true) modifiers.Add(modifier); else modifiers.Remove(modifier); dirty = true; }
     private void CaptureKey(KeyboardEventArgs e)
     {
@@ -461,8 +543,11 @@
     private Task Apply() => Run("Backing up, saving and verifying your mapping...", async () =>
     {
         if (selected is null || session is null) throw new InvalidOperationException("Connect and select a control.");
-        var action = kind switch { "key" => new byte[] { 2, usage, 0, 0 }, "special" => ActionCatalog.Actions[special].Bytes, "none" or "shortcut" => new byte[4], _ => throw new InvalidOperationException("Choose a replacement action first.") };
-        await session.ApplyAsync(selected, action, kind == "shortcut" ? ActionCatalog.Shortcut(usage, modifiers) : null);
+        var action = kind switch { "key" => new byte[] { 2, usage, 0, 0 }, "special" => ActionCatalog.Actions[special].Bytes, "none" or "shortcut" or "text" => new byte[4], _ => throw new InvalidOperationException("Choose a replacement action first.") };
+        MacroData? macro;
+        try { macro = BuildMacro(); }
+        catch (ArgumentException ex) { throw new InvalidOperationException(ex.Message, ex); }
+        await session.ApplyAsync(selected, action, macro);
         snapshot = session.Snapshot!;
         dirty = false; LoadEditor(selected);
     }, "Saved and verified on the pad. Your recovery backup is in Device & recovery.");

@@ -206,7 +206,7 @@ public sealed class ProfileLibraryTests
     [InlineData("macOS")]
     public async Task EveryPresetLoadsMappingsWithoutWritingLightingPowerOrHiddenKnob(string platform)
     {
-        foreach (var layout in PresetGallery.All.Where(p => p.Platform == platform))
+        foreach (var layout in PresetGallery.All.Where(p => p.Platform == platform || (p.Platform == "Any" && p.Lighting is null)))
         {
             var demo = new DemoTransport();
             await using var session = new KeyboardSession(demo, new MemoryBackups());

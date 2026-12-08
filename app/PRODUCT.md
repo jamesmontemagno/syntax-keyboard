@@ -20,7 +20,7 @@ Select a physical control, inspect its current action and deliberately save a ve
 
 ## Capabilities and Constraints
 
-The first release covers direct key/action mappings and shortcuts, the joystick, encoder and two onboard profiles. An additional named-profile library is stored locally, with offline Windows/macOS starter presets for VS Code, the standalone GitHub Copilot app and Teams. Users choose either onboard slot when loading a layout; the selected slot becomes active and only its mappings are replaced, preserving lighting and power settings. The standalone Copilot starter requires custom app bindings rather than assuming IDE shortcuts.
+The first release covers direct key/action mappings, shortcuts and US-layout typed text (with repeat), the joystick, encoder and two onboard profiles, matching the browser configurator's action types. An additional named-profile library is stored locally, with offline Windows/macOS starter presets for VS Code, the standalone GitHub Copilot app, Teams, Slack, Zoom, Chrome, Figma and Discord, plus OBS Studio and Media & music for either platform. Users choose either onboard slot when loading a layout; the selected slot becomes active and only its mappings are replaced, preserving lighting and power settings. The standalone Copilot and OBS starters require custom app bindings rather than assuming defaults.
 
 Keyboard, Profiles, Gallery, Lighting and App switching are separate top-level tabs. Local profiles have no app-imposed count limit and can be created offline. Gallery starters can create a new local profile or update a selected saved profile while retaining its identity and unspecified mappings. Local library changes never implicitly write to the pad; the two hardware locations are labelled onboard slots.
 
@@ -30,7 +30,7 @@ Optional focused-app rules select either onboard slot, with multiple apps per sl
 
 Lighting has an offline gallery of built-in effects and locally saved editable RGB presets. A saved profile may optionally attach one lighting preset; profile loads preserve lighting when no attachment exists. Applying lighting is an explicit, confirmed, backed-up and verified hardware operation. A confirmed temporary preview restores the prior setting after 30 seconds or on close, but refuses restoration if external changes are detected. Demo mode never writes to the physical device.
 
-Encoder turns cannot use macros. The receiver is read-only; configuration requires the cable. Typed text, advanced macros, power editing, full-profile restore/reset, automatic loading of saved layouts and 3D are deferred. Preserve existing unsupported data.
+Encoder turns cannot use macros. The receiver is read-only; configuration requires the cable. Advanced macro recording, power editing, full-profile restore/reset, automatic loading of saved layouts and 3D are deferred. Preserve existing unsupported data.
 
 Windows and Mac Catalyst share the feature scope. Actual Mac signing, permissions and hardware acceptance remain unverified until tested on a real Mac.
 

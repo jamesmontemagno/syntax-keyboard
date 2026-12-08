@@ -91,6 +91,71 @@ public sealed class MappingTests
     }
 
     [Fact]
+    public void TypeTextMatchesBrowserEncodingAndRoundTrips()
+    {
+        var macro = ActionCatalog.TypeText("Hi!\r\n", repeat: 2);
+        Assert.Equal(2, macro.Repeat);
+        Assert.Equal(new byte[]
+        {
+            0xe1, 10, 0x0b, 10, 0x0b, 0x8a, 0xe1, 0x8a, // H
+            0x0c, 10, 0x0c, 0x8a,                       // i
+            0xe1, 10, 0x1e, 10, 0x1e, 0x8a, 0xe1, 0x8a, // !
+            0x28, 10, 0x28, 0x8a,                       // Enter
+        }, macro.Events);
+        var info = ActionCatalog.ParseMacro(macro);
+        Assert.Equal(MacroKind.Text, info?.Kind);
+        Assert.Equal("Hi!\n", info?.Text);
+        Assert.Equal("Type \u201cHi!\u21b5\u201d \u00d72", ActionCatalog.DescribeMacro(macro));
+
+        Assert.Equal(200, ActionCatalog.ParseMacro(ActionCatalog.TypeText("ok", 200))?.Delay);
+        Assert.Equal(MacroData.MaxEventBytes, ActionCatalog.TypeText(new string('a', 127)).Events.Length);
+        Assert.Throws<ArgumentException>(() => ActionCatalog.TypeText(new string('a', 128)));
+        Assert.Throws<ArgumentException>(() => ActionCatalog.TypeText("caf\u00e9"));
+        Assert.Throws<ArgumentException>(() => ActionCatalog.TypeText(""));
+    }
+
+    [Fact]
+    public void ShortcutMacrosKeepRepeatAndOtherMacrosStayOpaque()
+    {
+        var shortcut = ActionCatalog.Shortcut(0x06, [0xe1, 0xe0], 3);
+        var info = ActionCatalog.ParseMacro(shortcut);
+        Assert.Equal(MacroKind.Shortcut, info?.Kind);
+        Assert.Equal(new byte[] { 0xe0, 0xe1 }, info?.Modifiers);
+        Assert.Equal(3, info?.Repeat);
+        Assert.Equal("Ctrl+Shift+C \u00d73", ActionCatalog.DescribeMacro(shortcut));
+
+        var mouse = new MacroData(1, [0xfb, 10, 0xfb, 0x8a]);
+        Assert.Null(ActionCatalog.ParseMacro(mouse));
+        Assert.Equal("Stored macro (4 bytes)", ActionCatalog.DescribeMacro(mouse));
+        Assert.Throws<ArgumentException>(() => ActionCatalog.Shortcut(0x06, [0xe0], 0));
+    }
+
+    [Fact]
+    public async Task ChangingAMacroKeyClearsOnlyTheSlotItStopsUsing()
+    {
+        await using var session = new KeyboardSession(new DemoTransport(), new MemoryBackups());
+        await session.LoadAsync();
+        var key = Control.All.First(c => c.Index == 40 && !c.IsEncoder);
+
+        await session.ApplyAsync(key, new byte[4], ActionCatalog.Shortcut(0x06, [0xe0]));
+        await session.ApplyAsync(key, new byte[4], ActionCatalog.TypeText("hello"));
+        Assert.Equal(new byte[] { 10, 0, 1, 0 }, session.Snapshot!.Action(key));
+        Assert.Empty(session.Snapshot.Macros[0].Events);
+        Assert.Equal("hello", ActionCatalog.ParseMacro(session.Snapshot.Macros[1])?.Text);
+
+        await session.ApplyAsync(key, [2, 0x04, 0, 0]);
+        Assert.Empty(session.Snapshot.Macros[1].Events);
+
+        var shared = ActionCatalog.Factory();
+        shared.Keys[40 * 4] = shared.Keys[32 * 4] = 10;
+        shared.Keys[40 * 4 + 2] = shared.Keys[32 * 4 + 2] = 5;
+        Assert.Null(KeyboardSession.ReleasedMacro(shared, key, [2, 0x04, 0, 0]));
+        shared.Keys[32 * 4] = 2;
+        Assert.Equal(5, KeyboardSession.ReleasedMacro(shared, key, [2, 0x04, 0, 0]));
+        Assert.Null(KeyboardSession.ReleasedMacro(shared, key, [10, 0, 5, 0]));
+    }
+
+    [Fact]
     public async Task BackupMatchesBrowserVersionOneSchema()
     {
         await using var session = new KeyboardSession(new DemoTransport(), new MemoryBackups());

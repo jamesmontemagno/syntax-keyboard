@@ -4,9 +4,11 @@ namespace SyntaxKeyboard.Core;
 
 public sealed record MacroData(ushort Repeat, byte[] Events)
 {
+    public const int MaxEventBytes = 508;
+
     public byte[] Encode()
     {
-        if (Events is null || Events.Length > 508) throw new InvalidDataException("A macro must contain at most 508 event bytes.");
+        if (Events is null || Events.Length > MaxEventBytes) throw new InvalidDataException($"A macro must contain at most {MaxEventBytes} event bytes.");
         return [(byte)Repeat, (byte)(Repeat >> 8), (byte)Events.Length, (byte)(Events.Length >> 8), .. Events];
     }
 }
@@ -46,8 +48,8 @@ public sealed record Control(int Index, string Legend, string Name, int Row, dou
         new(16, "4", "Key 4", 0), new(8, "5", "Key 5", 0, Color: "light"), new(0, "6", "Key 6", 0, Color: "light"),
         new(41, "7", "Key 7", 1), new(33, "8", "Key 8", 1), new(25, "9", "Key 9", 1, Color: "light"),
         new(17, "0", "Key 0", 1, Color: "light"), new(9, ".", "Decimal key", 1, Color: "light"),
-        new(1, "ENTER", "Enter", 1, 2, "orange"), new(10, "-", "Minus", 2, 1.5, "orange"),
-        new(18, "+", "Plus", 2), new(26, "SPACE", "Space", 2, 3),
+        new(1, "ENTER", "Enter", 1, 2, "orange"), new(10, "-", "Minus", 2, 1.25, "orange"),
+        new(18, "+", "Plus", 2, 1.25), new(26, "SPACE", "Space", 2, 2.75),
         new(2, "PRESS", "Knob press", 3, Color: "orange"), new(0, "LEFT", "Knob turn left", 3, IsEncoder: true),
         new(1, "RIGHT", "Knob turn right", 3, IsEncoder: true),
         new(74, "UP", "Joystick up", 4), new(50, "LEFT", "Joystick left", 4),

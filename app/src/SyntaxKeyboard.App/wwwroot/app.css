@@ -243,12 +243,12 @@ p { color: var(--muted); margin: 8px 0; max-width: 70ch; }
     z-index: 1;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: calc(var(--u) * .03);
-    padding: calc(var(--u) * .08) calc(var(--u) * .1) calc(var(--u) * .13);
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--u) * .02);
+    padding: calc(var(--u) * .06) calc(var(--u) * .08) calc(var(--u) * .12);
     border-radius: calc(var(--u) * .13);
-    text-align: left;
+    text-align: center;
     opacity: 1;
     color: var(--ink);
     background:
@@ -262,20 +262,29 @@ p { color: var(--muted); margin: 8px 0; max-width: 70ch; }
 .keycap:hover:not(:disabled) { filter: brightness(1.14); }
 .keycap.selected, .chip.selected, .joy-arrow.selected { outline: 3px solid var(--yellow); outline-offset: 3px; }
 .keycap:disabled:not(.selected), .chip:disabled:not(.selected), .joy-arrow:disabled:not(.selected) { cursor: default; }
-.cap-legend { font-size: max(10px, calc(var(--u) * .13)); font-weight: 700; letter-spacing: .06em; line-height: 1.1; color: var(--ink-soft); }
-.cap-action {
-    width: 100%;
-    font-size: clamp(11px, calc(var(--u) * .165), 15px);
-    font-weight: 650;
-    line-height: 1.15;
+/* The printed legend fills the face, centered like the real caps; the mapped action is a one-line caption under it. */
+.cap-legend {
+    flex: 1 1 auto;
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    font-size: max(15px, calc(var(--u) * .36));
+    font-weight: 800;
+    line-height: 1;
     color: var(--ink);
-    overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
 }
-div.keycap .cap-legend { font-size: max(11px, calc(var(--u) * .17)); letter-spacing: 0; color: var(--ink); }
+.cap-legend.word { font-size: max(9px, calc(var(--u) * .135)); letter-spacing: .14em; }
+.cap-action {
+    flex: none;
+    max-width: 100%;
+    font-size: clamp(9px, calc(var(--u) * .125), 12px);
+    font-weight: 650;
+    line-height: 1.2;
+    color: var(--ink-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 .knob { position: absolute; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #3b3c41, #1a1b1d 72%); box-shadow: inset 0 0 0 1px #ffffff10, 0 calc(var(--u) * .06) calc(var(--u) * .14) #000a; }
 .knob .knob-cap, .knob .knob-cap:hover:not(:disabled), .knob .knob-cap:disabled {
@@ -288,8 +297,8 @@ div.keycap .cap-legend { font-size: max(11px, calc(var(--u) * .17)); letter-spac
     background: radial-gradient(circle at 50% 30%, #f0902a, var(--face) 62%);
     box-shadow: inset 0 0 0 1px #ffffff26, 0 calc(var(--u) * .04) calc(var(--u) * .08) #0008;
 }
-.knob-cap .cap-action { text-align: center; -webkit-line-clamp: 3; }
-.knob-cap .cap-legend { color: var(--ink); }
+.knob-cap .cap-action { color: var(--ink); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.knob-cap .cap-legend { flex: none; font-size: max(9px, calc(var(--u) * .12)); font-weight: 700; letter-spacing: .08em; color: var(--ink-soft); }
 
 .joystick { position: absolute; }
 .joy-ring { position: absolute; inset: 2%; border-radius: 50%; background: radial-gradient(circle at 50% 36%, #3a3b40, #1b1c1e 74%); box-shadow: inset 0 0 0 1px #ffffff10, 0 calc(var(--u) * .05) calc(var(--u) * .12) #000a; }
@@ -333,8 +342,7 @@ div.keycap .cap-legend { font-size: max(11px, calc(var(--u) * .17)); letter-spac
 .offline-card .device-picker { width: 100%; margin: 0 0 12px; }
 @container (max-width: 560px) { .offline-card p { display: none; } .offline-card .device-picker label { display: none; } }
 @container (max-width: 520px) {
-    .cap-legend { font-size: 10px; }
-    .cap-action { display: block; font-size: 10px; white-space: nowrap; text-overflow: ellipsis; }
+    .cap-action { font-size: 9px; }
     .knob-cap .cap-action { display: none; }
     .chip svg { display: none; }
 }
@@ -355,6 +363,37 @@ h2 { font-size: 21px; line-height: 1.25; margin: 0 0 10px; font-weight: 600; let
 .current-action > strong { font-size: 16px; font-weight: 550; overflow-wrap: anywhere; }
 .editor > label { display: block; margin: 18px 0 7px; font-size: 12px; color: var(--muted); }
 .editor select { font-size: 13px; }
+.kind-tabs { margin-top: 4px; }
+.kind-tabs > div { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: #141517; }
+.kind-option { position: relative; flex: 1 1 auto; }
+.kind-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.kind-option span { display: block; padding: 7px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; color: var(--muted); transition: background .15s, color .15s; }
+.kind-option:hover span { color: var(--text); background: #24262a; }
+.kind-option input:checked + span { color: #181600; background: var(--yellow); }
+.kind-option input:focus-visible + span { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.kind-tabs:disabled .kind-option, .kind-tabs:disabled .kind-option input { cursor: default; }
+.kind-tabs:disabled .kind-option:hover span { color: var(--muted); background: none; }
+.kind-tabs:disabled .kind-option input:checked + span { color: #181600; background: var(--yellow); opacity: .7; }
+.editor textarea {
+    display: block;
+    width: 100%;
+    min-height: 92px;
+    resize: vertical;
+    padding: 10px 12px;
+    font: 13px/1.5 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+    color: var(--text);
+    caret-color: var(--yellow);
+    background: #282a2e;
+    border: 1px solid #53555b;
+    border-radius: 7px;
+}
+.editor textarea::placeholder { color: #8e9096; }
+.field-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.field-row label { font-size: 12px; color: var(--muted); }
+.unit-input { display: inline-flex; align-items: center; gap: 8px; }
+.unit-input input { width: 84px; padding: 7px 10px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); background: #282a2e; border: 1px solid #53555b; border-radius: 7px; }
+.unit-input small { min-width: 34px; color: var(--muted); font-size: 12px; }
+.field-error { margin: 12px 0 0; padding: 8px 12px; border: 1px solid #ab6978; border-radius: 7px; background: #38252a; color: #ffd3dd; font-size: 12px; }
 .capture-key { margin-top: 9px; width: 100%; font-size: 11px; }
 fieldset { border: 0; padding: 0; margin: 20px 0 0; }
 legend { font-size: 12px; margin-bottom: 8px; color: var(--muted); }

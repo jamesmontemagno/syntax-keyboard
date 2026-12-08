@@ -20,12 +20,12 @@ before publishing. No Mac hardware support is implied by these workflows.
 ## Included
 
 - An accurate flat pad editor for the 15 main keys, knob press/turns and joystick press/directions.
-- Keyboard keys, modifier shortcuts, media/system/device actions, and disabling a control.
+- Keyboard keys, modifier shortcuts, typed text (US layout), media/system/device actions, and disabling a control, matching the browser configurator's action types. Shortcuts and text can repeat up to 255 times.
 - Both onboard profiles, with explicit switching of the pad's active profile.
 - Local drafts, explicit Apply, recovery snapshots and exact read-back verification.
 - Native vendor input reports for held-key feedback and optional press-to-select.
 - A clearly labelled demo that never opens the physical keyboard.
-- A persistent local profile library and offline starter gallery for Windows/macOS VS Code, Teams and the standalone GitHub Copilot app.
+- A persistent local profile library and offline starter gallery: Windows/macOS VS Code, Teams, the standalone GitHub Copilot app, Slack, Zoom, Chrome, Figma and Discord, plus OBS Studio and Media & music for either platform.
 - Opt-in focused-app rules selecting onboard slot 1 or 2, with a General fallback.
 - Protected factory mappings and first-seen onboard mappings in Profiles and Gallery.
 - An offline lighting gallery with editable, reusable presets and optional profile attachments.
@@ -41,7 +41,7 @@ In Profiles, create a named profile with factory mappings without connecting a p
 
 To use a saved profile, open Profiles, review the profile and choose onboard slot 1 or 2 before loading it. The selected slot becomes active before loading and stays active, even if loading cannot finish. Loading writes mappings/macros and applies lighting only when the profile has an attached preset; it preserves lighting otherwise, along with sleep settings and the undocumented second knob table. Your other local profiles remain available regardless of which two layouts are on the pad.
 
-Starter profiles are based on the official shortcut references linked in each preview. VS Code and Teams entries use default US-layout desktop shortcuts; custom keymaps and focus can change their behavior. The **standalone GitHub Copilot app** entry is deliberately a setup-required starter: assign its suggested F13-F18 keys in the app's Help > Keyboard Shortcuts UI. These are not falsely labelled as working default IDE shortcuts. Teams and Copilot presets deliberately omit send-message/prompt and hang-up shortcuts.
+Starter profiles are based on the official shortcut references linked in each preview. VS Code, Teams, Slack, Zoom, Chrome, Figma and Discord entries use default US-layout desktop shortcuts; custom keymaps and focus can change their behavior. The **standalone GitHub Copilot app** entry is deliberately a setup-required starter: assign its suggested F13-F18 keys in the app's Help > Keyboard Shortcuts UI. These are not falsely labelled as working default IDE shortcuts. **OBS Studio** has no default hotkeys, so its starter sends F13-F24 for you to bind in Settings > Hotkeys, and **Discord** needs F13 bound to Push to Talk. Teams, Copilot, Slack, Zoom and Discord presets deliberately omit send-message/prompt and hang-up shortcuts.
 
 To customize a starter, load it, edit mappings, then save a new local copy. Saved layouts are never automatically loaded when the focused app changes. During loading, don't press controls on the pad: firmware writes cannot be atomic. Macro slots referenced by untouched/hidden mappings and unreferenced macro data are protected; if there is insufficient safe capacity, loading fails before any mapping write. Switching to the chosen slot may already have occurred. Recovery backups are created before switching and before loading mappings.
 
@@ -65,7 +65,11 @@ A switch error or detected disconnect pauses automation without retry. Reconnect
 
 Windows detection and the Windows build are covered locally. Mac Catalyst uses the public `NSWorkspace` foreground-app API through Objective-C interop when that class is available; an unavailable API pauses automation visibly. Real-Mac build, app-detection behavior and hardware acceptance are still unverified.
 
-Typed text, advanced macros, power editing, restore/reset and 3D are not included yet. Existing complex macros and unfamiliar actions are preserved, not reinterpreted or cleared. OS support determines what media, launcher and system usages actually do.
+## Shortcuts and typed text
+
+The editor's action types match the browser configurator: **Key**, **Shortcut**, **Type text**, **Media & more** and **Disable**. Shortcuts and typed text are stored in the active profile's 16 macro slots and can repeat 1-255 times. Typed text uses the US keyboard layout (letters, digits, symbols, space, Tab and Enter) with a 1-1000 ms delay between keys, and is limited to the 508 bytes of macro data a slot holds. The editor shows how much of that the text uses. When a key stops using a macro slot that nothing else references, the slot is cleared, as the browser configurator does. Macros the editor can't recognize (mouse events, mixed sequences) are shown as "Keep as is" and preserved unless you choose another action. Encoder turns only take direct actions.
+
+Advanced macro recording, power editing, restore/reset and 3D are not included yet. Existing complex macros and unfamiliar actions are preserved, not reinterpreted or cleared. OS support determines what media, launcher and system usages actually do.
 
 ## Windows
 

@@ -30,13 +30,13 @@
                     <button type="button" class="keycap @control.Color @(control == Selected ? "selected" : "") @(Held?.Contains(control.Index) == true ? "held" : "")"
                             title="@Text(control)" aria-label="@($"{control.Name}: {Text(control)}")" aria-pressed="@Pressed(control)"
                             disabled="@IsDisabled(control)" @onclick="() => Pick(control)">
-                        @if (!string.Equals(control.Legend, Text(control), StringComparison.OrdinalIgnoreCase)) { <span class="cap-legend">@control.Legend</span> }
-                        <span class="cap-action">@Text(control)</span>
+                        <span class="cap-legend @(control.Legend.Length > 1 ? "word" : "")" aria-hidden="true">@Face(control)</span>
+                        @if (!string.Equals(control.Legend, Text(control), StringComparison.OrdinalIgnoreCase)) { <span class="cap-action">@Text(control)</span> }
                     </button>
                 }
                 else
                 {
-                    <div class="keycap @control.Color"><span class="cap-legend">@control.Legend</span></div>
+                    <div class="keycap @control.Color"><span class="cap-legend @(control.Legend.Length > 1 ? "word" : "")">@Face(control)</span></div>
                 }
             </div>
         }
@@ -58,7 +58,7 @@
             }
         </div>
 
-        <div class="joystick" style="@Box(7.45 - 0.75, 4.15 - 0.75, 1.5, 1.5)" role="@(Interactive ? "group" : null)" aria-label="@(Interactive ? "Joystick" : null)">
+        <div class="joystick" style="@Box(JoyX - JoySize / 2, JoyY - JoySize / 2, JoySize, JoySize)" role="@(Interactive ? "group" : null)" aria-label="@(Interactive ? "Joystick" : null)">
             <div class="joy-ring"></div>
             @foreach (var (control, direction) in JoystickArrows)
             {
@@ -96,6 +96,8 @@
 
 @code {
     private const double PadWidth = 8.7, PadHeight = 5.7;
+    // The joystick sits in the 1.75 u left over at the end of the bottom row, kept clear of Enter above it.
+    private const double JoyX = 7.325, JoyY = 4.15, JoySize = 1.2;
     private static readonly (Control Control, double X, double Y, double W)[] KeySlots = BuildSlots();
     private static readonly Control[] Encoders = Control.All.Where(c => c.IsEncoder).ToArray();
     private static readonly (Control, string)[] JoystickArrows =
@@ -119,12 +121,14 @@
         [
             (40, 2.7, 1.75, 1), (32, 3.7, 1.75, 1), (24, 4.7, 1.75, 1), (16, 5.7, 1.75, 1), (8, 6.7, 1.75, 1), (0, 7.7, 1.75, 1),
             (41, 1.7, 2.95, 1), (33, 2.7, 2.95, 1), (25, 3.7, 2.95, 1), (17, 4.7, 2.95, 1), (9, 5.7, 2.95, 1), (1, 7.2, 2.95, 2),
-            (10, 1.95, 4.15, 1.5), (18, 3.2, 4.15, 1), (26, 5.075, 4.15, 2.75)
+            (10, 1.825, 4.15, 1.25), (18, 3.075, 4.15, 1.25), (26, 5.075, 4.15, 2.75)
         ];
         return slots.Select(s => (Control.All.Single(c => c.Index == s.Index && !c.IsEncoder && c.Row < 3), s.X, s.Y, s.W)).ToArray();
     }
 
     private string Text(Control control) => Describe?.Invoke(control) ?? "";
+    // The printed legend, with the typographic minus and the pad's raised dot.
+    private static string Face(Control control) => control.Legend switch { "-" => "\u2212", "." => "\u2022", var legend => legend };
     private bool IsDisabled(Control control) => Disabled?.Invoke(control) ?? false;
     private string Pressed(Control control) => (control == Selected).ToString().ToLowerInvariant();
     private Task Pick(Control control) => OnSelect.InvokeAsync(control);

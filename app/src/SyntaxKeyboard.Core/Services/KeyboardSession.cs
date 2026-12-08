@@ -131,23 +131,34 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
             EnsureBaselineMatches(baseline, fresh);
             RecoveryPath = await backups.SaveAsync(fresh, ct);
             var value = action.ToArray();
+            var slots = new List<int>();
             if (macro is not null)
             {
                 var slot = AllocateMacro(fresh, control);
                 value = [0x0a, 0, (byte)slot, 0];
+                slots.Add(slot);
                 await EnsureProfileAsync(fresh.Profile, ct);
                 mutationStarted = true;
                 await protocol.WriteAsync(8, (byte)slot, 0, macro.Encode(), ct);
                 Verify(macro.Encode(), await protocol.ReadAsync(8, (byte)slot, 0, macro.Encode().Length, ct));
             }
+            var released = ReleasedMacro(fresh, control, value);
             await EnsureProfileAsync(fresh.Profile, ct);
             mutationStarted = true;
             var command = (byte)(control.IsEncoder ? 5 : 4);
             await protocol.WriteAsync(command, 0, control.Index * 4, value, ct);
             Verify(value, await protocol.ReadAsync(command, 0, control.Index * 4, 4, ct));
+            if (released is int freed)
+            {
+                // Clear the slot this key no longer uses, as the browser configurator does, so edits never run out of slots.
+                var empty = new MacroData(0, []).Encode();
+                await protocol.WriteAsync(8, (byte)freed, 0, empty, ct);
+                Verify(empty, await protocol.ReadAsync(8, (byte)freed, 0, empty.Length, ct));
+                slots.Add(freed);
+            }
             await EnsureProfileAsync(fresh.Profile, ct);
             Snapshot = await ReadSnapshotAsync(ct);
-            VerifyOnlyTargetsChanged(fresh, Snapshot, [control], macro is null ? [] : [value[2]]);
+            VerifyOnlyTargetsChanged(fresh, Snapshot, [control], slots);
         }
         catch
         {
@@ -173,6 +184,17 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
         var old = snapshot.Action(target);
         if (old[0] == 0x0a && old[2] < 16 && references[old[2]] == 1) return old[2];
         throw new InvalidOperationException("All 16 macro slots contain data or are shared. Use a direct action or manage macros in the browser app.");
+    }
+
+    // The macro slot a key stops using when it gets a new value, if nothing else on the profile points at it.
+    public static int? ReleasedMacro(ProfileSnapshot snapshot, Control target, byte[] value)
+    {
+        if (target.IsEncoder) return null;
+        var old = snapshot.Action(target);
+        if (old[0] != 0x0a || old[2] >= 16 || (value[0] == 0x0a && value[2] == old[2])) return null;
+        var users = Enumerable.Range(0, 80).Count(i => snapshot.Keys[i * 4] == 0x0a && snapshot.Keys[i * 4 + 2] == old[2]);
+        var knobUses = snapshot.Knob.Any(table => Enumerable.Range(0, table.Length / 4).Any(i => table[i * 4] == 0x0a && table[i * 4 + 2] == old[2]));
+        return users == 1 && !knobUses ? old[2] : null;
     }
 
     public Task ApplyLayoutAsync(SavedLayout layout, CancellationToken ct = default) =>
