@@ -1,5 +1,6 @@
 import argparse
 import io
+import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import zipfile
@@ -8,6 +9,12 @@ from submit_windows import bundle_payload
 
 
 def check(package, version):
+    listing = Path(__file__).resolve().parents[2] / "store" / "listing.en-US.json"
+    display_name = json.loads(listing.read_text(encoding="utf-8"))["windowsListing"]["name"]
+    namespaces = {
+        "f": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
+        "uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10",
+    }
     _, payload = bundle_payload(package)
     with zipfile.ZipFile(io.BytesIO(payload)) as bundle:
         manifest = ET.fromstring(bundle.read("AppxMetadata/AppxBundleManifest.xml"))
@@ -28,7 +35,18 @@ def check(package, version):
                     raise ValueError("An application package does not match the bundle identity.")
                 if app_identity.get("ProcessorArchitecture") != node.attrib["Architecture"]:
                     raise ValueError("An application package has the wrong native architecture.")
-    print("Verified Store version, consistent identities, and actual x64 / ARM64 application payloads.")
+                if app_manifest.findtext("f:Properties/f:DisplayName", namespaces=namespaces) != display_name:
+                    raise ValueError(
+                        f"{node.attrib['Architecture']} Package/Properties/DisplayName must match "
+                        f"the reserved listing name: {display_name}."
+                    )
+                visuals = app_manifest.findall("f:Applications/f:Application/uap:VisualElements", namespaces)
+                if not visuals or any(item.get("DisplayName") != display_name for item in visuals):
+                    raise ValueError(
+                        f"{node.attrib['Architecture']} VisualElements DisplayName must match "
+                        f"the reserved listing name: {display_name}."
+                    )
+    print("Verified Store version, reserved display name, consistent identities, and actual x64 / ARM64 application payloads.")
 
 
 if __name__ == "__main__":

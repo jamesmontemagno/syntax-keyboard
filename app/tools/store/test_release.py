@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -7,8 +8,10 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 import zipfile
 
+import check_windows_package
 import release
 import submit_windows
 
@@ -80,6 +83,67 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual((output / "SyntaxKeyboard.pkg").read_bytes(), b"package")
                 with patch.dict(os.environ, {"BUILD_NUMBER": "43"}), self.assertRaisesRegex(ValueError, "identity/version"):
                     runpy.run_path(str(script))
+
+
+class WindowsPackageTests(unittest.TestCase):
+    name = "Syntax Keyboard Configurator"
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.package = Path(self.directory.name) / "SyntaxKeyboard.msixupload"
+
+    def write_package(self, architecture, display_name, visual_name):
+        identity = dict(Name="TestPublisher.SyntaxKeyboard", Publisher="CN=Test Publisher", Version="1.0.0.0")
+        manifest = ET.Element("Bundle", xmlns="http://schemas.microsoft.com/appx/2013/bundle")
+        ET.SubElement(manifest, "Identity", identity)
+        packages = ET.SubElement(manifest, "Packages")
+        bundle_bytes = io.BytesIO()
+        with zipfile.ZipFile(bundle_bytes, "w") as bundle:
+            for arch in ("x64", "arm64"):
+                name = display_name if arch == architecture else self.name
+                visual = visual_name if arch == architecture else self.name
+                app_manifest = ET.Element("Package", {
+                    "xmlns": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
+                    "xmlns:uap": "http://schemas.microsoft.com/appx/manifest/uap/windows10",
+                })
+                ET.SubElement(app_manifest, "Identity", identity, ProcessorArchitecture=arch)
+                properties = ET.SubElement(app_manifest, "Properties")
+                if name is not None:
+                    ET.SubElement(properties, "DisplayName").text = name
+                applications = ET.SubElement(app_manifest, "Applications")
+                application = ET.SubElement(applications, "Application", Id="App")
+                if visual is not None:
+                    ET.SubElement(application, "uap:VisualElements", DisplayName=visual)
+                app_bytes = io.BytesIO()
+                with zipfile.ZipFile(app_bytes, "w") as app:
+                    app.writestr("AppxManifest.xml", ET.tostring(app_manifest))
+                filename = f"SyntaxKeyboard_{arch}.msix"
+                bundle.writestr(filename, app_bytes.getvalue())
+                ET.SubElement(packages, "Package", Type="application", Architecture=arch, FileName=filename)
+            bundle.writestr("AppxMetadata/AppxBundleManifest.xml", ET.tostring(manifest))
+        with zipfile.ZipFile(self.package, "w") as upload:
+            upload.writestr("SyntaxKeyboard.msixbundle", bundle_bytes.getvalue())
+
+    def test_reserved_display_name_is_accepted_in_both_architectures(self):
+        self.write_package("x64", self.name, self.name)
+        check_windows_package.check(self.package, "1.0.0")
+
+    def test_old_or_missing_package_display_name_is_rejected_in_either_architecture(self):
+        for arch in ("x64", "arm64"):
+            for name in ("Syntax Keyboard", None):
+                with self.subTest(architecture=arch, display_name=name):
+                    self.write_package(arch, name, self.name)
+                    with self.assertRaisesRegex(ValueError, f"{arch} Package/Properties/DisplayName"):
+                        check_windows_package.check(self.package, "1.0.0")
+
+    def test_old_or_missing_visual_display_name_is_rejected_in_either_architecture(self):
+        for arch in ("x64", "arm64"):
+            for name in ("Syntax Keyboard", None):
+                with self.subTest(architecture=arch, display_name=name):
+                    self.write_package(arch, self.name, name)
+                    with self.assertRaisesRegex(ValueError, f"{arch} VisualElements DisplayName"):
+                        check_windows_package.check(self.package, "1.0.0")
 
 
 class WindowsSubmissionTests(unittest.TestCase):

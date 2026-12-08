@@ -21,7 +21,7 @@
         <Nullable>enable</Nullable>
 
         <!-- Display name -->
-        <ApplicationTitle>Syntax Keyboard</ApplicationTitle>
+        <ApplicationTitle>Syntax Keyboard Configurator</ApplicationTitle>
 
         <!-- App Identifier -->
         <ApplicationId>com.syntaxkeyboard.desktop</ApplicationId>

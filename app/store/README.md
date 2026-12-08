@@ -51,8 +51,12 @@ signing credentials or use `pull_request_target` for untrusted code.
 
 ## One-time Store work
 
-1. Reserve the listing and record the real identifiers. The development identity
-   in the app is not a Partner Center association and must not be used as one.
+1. Reserve **Syntax Keyboard Configurator** and record the real identifiers.
+   The project's `ApplicationTitle` must match that reserved name; MAUI uses it
+   for the Windows package and application display names. The release validator
+   checks both names in the x64 and ARM64 payloads against `windowsListing.name`
+   in [listing copy](listing.en-US.json). The development identity in the app
+   is not a Partner Center association and must not be used as one.
 2. In Partner Center complete the initial submission, ratings and required
    listing information. The submission API requires a completed initial
    submission. Create a flight named **Internal Testing**, assign its tester

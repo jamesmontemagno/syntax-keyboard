@@ -11,7 +11,7 @@ public partial class App : Application
 	{
 		return new Window(new MainPage())
 		{
-			Title = "Syntax Keyboard",
+			Title = "Syntax Keyboard Configurator",
 			Width = 1280,
 			Height = 860,
 			MinimumWidth = 820,

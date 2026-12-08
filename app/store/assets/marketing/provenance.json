@@ -3,7 +3,7 @@
   "native": false,
   "releaseReady": false,
   "use": "Marketing only: website, social posts and press. Not for the Store screenshot slots.",
-  "limitation": "Window chrome is drawn, not captured, and its title reads 'Syntax Keyboard Configurator' while the app window is titled 'Syntax Keyboard'. The Mac slides were rendered on Windows with Inter in place of the system font and do not show that the Mac app runs.",
+  "limitation": "Window chrome is drawn, not captured. At capture time, frame titles used 'Syntax Keyboard Configurator' while the app window was still titled 'Syntax Keyboard'. The Mac slides were rendered on Windows with Inter in place of the system font and do not show that the Mac app runs.",
   "screenshots": {
     "windows/01-keyboard.png": "3840x2160",
     "windows/02-profiles.png": "3840x2160",
