@@ -73,6 +73,14 @@ The vendor software is copyrighted and is **not** included in this repository.
 - Effect names from the app match what the pad does.
 - Input report 5 streams the switch matrix: byte row+1, bit col is set while index row*8 + col is held (keys 1 and 6
   read as 40 and 0).
+- **Mac Catalyst desktop app** (macOS 27.2.1, Apple Silicon, firmware 2.3.0400): USB discovery, live key selection,
+  backup export and unplug/reconnect worked. With approval, slot 1 Key 1 (index 40) changed from Keypad 1
+  (`02 59 00 00`) to A (`02 04 00 00`); the user confirmed A output. The original bytes were restored and
+  verified, and the user confirmed 1 output. Each save verified that other snapshot records were unchanged.
+  A separate approved test temporarily assigned the text macro `hi` to Key 1 using macro slot 14; the user confirmed
+  the output and the original key was restored. The app cleared the slot header, but the event bytes remained readable
+  beyond its zero length. The slot's saved raw bytes were then restored separately and verified. This does not verify
+  Mac receiver, other macro types, lighting writes, profile switching, or persistence after a write and unplug.
 
 ## Corrections along the way
 

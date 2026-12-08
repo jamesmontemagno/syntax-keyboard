@@ -112,8 +112,9 @@ public sealed class MacHidProvider : IHidProvider
         private readonly CancellationTokenSource stop = new();
         private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private static readonly Native.ReportCallback Callback = OnReport;
+        private static readonly Native.RemovalCallback Removed = OnRemoval;
         private Task? reader;
-        private int disposed;
+        private int disposed, lost;
         public HidDeviceInfo Device => info;
         public event Action<int[]>? KeysChanged;
 
@@ -132,6 +133,7 @@ public sealed class MacHidProvider : IHidProvider
             try
             {
                 Native.IOHIDDeviceRegisterInputReportCallback(device, buffer, 256, Callback, GCHandle.ToIntPtr(context));
+                Native.IOHIDDeviceRegisterRemovalCallback(device, Removed, GCHandle.ToIntPtr(context));
                 Native.IOHIDDeviceScheduleWithRunLoop(device, loop, mode);
                 ready.TrySetResult();
                 while (!stop.IsCancellationRequested) Native.CFRunLoopRunInMode(mode, 0.1, false);
@@ -141,9 +143,21 @@ public sealed class MacHidProvider : IHidProvider
             {
                 Native.IOHIDDeviceUnscheduleFromRunLoop(device, loop, mode);
                 Native.IOHIDDeviceRegisterInputReportCallback(device, buffer, 256, null, 0);
+                Native.IOHIDDeviceRegisterRemovalCallback(device, null, 0);
                 context.Free();
                 Marshal.FreeHGlobal(buffer);
             }
+        }
+
+#if MACCATALYST
+        [ObjCRuntime.MonoPInvokeCallback(typeof(Native.RemovalCallback))]
+#endif
+        private static void OnRemoval(nint context, int result, nint sender) =>
+            ((MacTransport)GCHandle.FromIntPtr(context).Target!).SignalDeviceLost();
+
+        private void SignalDeviceLost()
+        {
+            if (Interlocked.Exchange(ref lost, 1) == 0) KeysChanged?.Invoke([-1]);
         }
 
 #if MACCATALYST
@@ -152,7 +166,7 @@ public sealed class MacHidProvider : IHidProvider
         private static void OnReport(nint context, int result, nint sender, int type, uint reportId, nint report, nint length)
         {
             var owner = (MacTransport)GCHandle.FromIntPtr(context).Target!;
-            if (result != 0) { owner.KeysChanged?.Invoke([-1]); return; }
+            if (result != 0) { owner.SignalDeviceLost(); return; }
             if (reportId != 5 || length <= 0 || length > 256) return;
             var bytes = new byte[(int)length];
             Marshal.Copy(report, bytes, 0, bytes.Length);
@@ -201,6 +215,7 @@ public sealed class MacHidProvider : IHidProvider
         internal static nint DictionaryKeys => NativeLibrary.GetExport(Cf, "kCFTypeDictionaryKeyCallBacks");
         internal static nint DictionaryValues => NativeLibrary.GetExport(Cf, "kCFTypeDictionaryValueCallBacks");
         internal static nint DefaultMode => Marshal.ReadIntPtr(NativeLibrary.GetExport(Cf, "kCFRunLoopDefaultMode"));
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate void RemovalCallback(nint context, int result, nint sender);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate void ReportCallback(nint context, int result, nint sender, int type, uint reportId, nint report, nint length);
         [DllImport(IOKit)] internal static extern nint IOHIDManagerCreate(nint allocator, uint options);
         [DllImport(IOKit)] internal static extern void IOHIDManagerSetDeviceMatching(nint manager, nint matching);
@@ -213,13 +228,15 @@ public sealed class MacHidProvider : IHidProvider
         [DllImport(IOKit)] internal static extern int IOHIDDeviceSetReport(nint device, int type, nint id, byte[] report, nint length);
         [DllImport(IOKit)] internal static extern int IOHIDDeviceGetReport(nint device, int type, nint id, [In, Out] byte[] report, ref nint length);
         [DllImport(IOKit)] internal static extern void IOHIDDeviceRegisterInputReportCallback(nint device, nint report, nint length, ReportCallback? callback, nint context);
+        [DllImport(IOKit)] internal static extern void IOHIDDeviceRegisterRemovalCallback(nint device, RemovalCallback? callback, nint context);
         [DllImport(IOKit)] internal static extern void IOHIDDeviceScheduleWithRunLoop(nint device, nint loop, nint mode);
         [DllImport(IOKit)] internal static extern void IOHIDDeviceUnscheduleFromRunLoop(nint device, nint loop, nint mode);
         [DllImport(CoreFoundation)] internal static extern nint CFRetain(nint value);
         [DllImport(CoreFoundation)] internal static extern void CFRelease(nint value);
         [DllImport(CoreFoundation)] internal static extern nint CFStringCreateWithCString(nint allocator, [MarshalAs(UnmanagedType.LPUTF8Str)] string value, uint encoding);
-        [DllImport(CoreFoundation)] internal static extern nint CFNumberCreate(nint allocator, int type, ref int value);
-        [DllImport(CoreFoundation)] [return: MarshalAs(UnmanagedType.U1)] internal static extern bool CFNumberGetValue(nint number, int type, out int value);
+        // CFNumberType is backed by CFIndex, which is pointer-sized.
+        [DllImport(CoreFoundation)] internal static extern nint CFNumberCreate(nint allocator, nint type, ref int value);
+        [DllImport(CoreFoundation)] [return: MarshalAs(UnmanagedType.U1)] internal static extern bool CFNumberGetValue(nint number, nint type, out int value);
         [DllImport(CoreFoundation)] internal static extern nint CFDictionaryCreate(nint allocator, nint[] keys, nint[] values, nint count, nint keyCallbacks, nint valueCallbacks);
         [DllImport(CoreFoundation)] internal static extern nint CFSetGetCount(nint set);
         [DllImport(CoreFoundation)] internal static extern void CFSetGetValues(nint set, [Out] nint[] values);

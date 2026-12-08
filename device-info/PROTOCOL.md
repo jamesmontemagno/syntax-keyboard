@@ -37,6 +37,8 @@ Lighting modes: 1 Constant, 2 Flowing water, 3 Mono water, 4 Breathing, 5 Cycle 
 Macro stream: `[repeat LE16][event-byte length LE16][events]`, max 512 bytes. A key event is `[hid, (release?0x80:0)|delay]`;
 a long delay is `[hid, 0x7f|0xff, 0xff, (delay-0x7f) LE24]`. 0xfb-0xfe are mouse events.
 A header of 01 00 plays once (verified by pressing the key).
+On firmware 2.3.0400, writing an empty header sets the length to zero but does not erase the old event bytes beyond it;
+those bytes remain readable with `88`. Version-1 backups capture declared events, not this unused trailing storage.
 
 Physical layout (Syntax W909, from photos plus the factory keymap):
 - Top row: knob press = 2; keys 1-6 = 40, 32, 24, 16, 8, 0.
