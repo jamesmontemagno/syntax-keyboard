@@ -22,6 +22,7 @@
     ]
   },
   "brandWordmark": "syntax-wordmark.png",
+  "brandWordmarkSourceSha256": "e97adfb629a86d8b1cabbe4e2028f51309ef2ff403b00dc6e9d5773ece13e487",
   "source": "Existing original Resources/AppIcon SVGs; bundled Open Sans font. Official Syntax wordmark from the app's bundled SVG, used with the Syntax team's permission.",
   "screenshots": "Native Windows: windows/screenshots/provenance.json. Native Mac captures must be made on a Mac. shared-ui-previews are not Store screenshots."
 }

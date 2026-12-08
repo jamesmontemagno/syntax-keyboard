@@ -1,5 +1,6 @@
 """Rasterize the existing original app glyph and generate listing-only artwork."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -11,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "store" / "assets"
 ICON = ROOT / "src" / "SyntaxKeyboard.App" / "Resources" / "AppIcon"
 FONT = ROOT / "src" / "SyntaxKeyboard.App" / "Resources" / "Fonts" / "OpenSans-Regular.ttf"
+WORDMARK_SVG = ROOT / "src" / "SyntaxKeyboard.App" / "wwwroot" / "syntax-wordmark.svg"
 GROUND, TEXT, MUTED, YELLOW = "#101113", "#f4f1e9", "#b6b5b3", "#ffc600"
 
 
@@ -41,11 +43,25 @@ def text(draw, position, content, size, fill=TEXT):
     draw.multiline_text(position, content, font=ImageFont.truetype(str(FONT), size), fill=fill, spacing=12)
 
 
-def generate():
+def wordmark_input(render):
+    # Browser rasterization differs slightly between Edge versions, so the committed PNG is the
+    # reproducible input; re-render it only when the SVG changes.
+    path = ASSETS / "syntax-wordmark.png"
+    source_hash = hashlib.sha256(WORDMARK_SVG.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    if render or not path.exists():
+        subprocess.run(["node", str(Path(__file__).with_name("render_wordmark.mjs")), str(path)], check=True)
+    else:
+        manifest = ASSETS / "manifest.json"
+        recorded = json.loads(manifest.read_text(encoding="utf-8")).get("brandWordmarkSourceSha256") if manifest.exists() else None
+        if recorded != source_hash:
+            raise ValueError(f"{WORDMARK_SVG.name} changed since {path.name} was rendered; rerun with --render-wordmark.")
+    return path, source_hash
+
+
+def generate(render_wordmark=False):
     outputs = {}
     ASSETS.mkdir(parents=True, exist_ok=True)
-    wordmark_path = ASSETS / "syntax-wordmark.png"
-    subprocess.run(["node", str(Path(__file__).with_name("render_wordmark.mjs")), str(wordmark_path)], check=True)
+    wordmark_path, wordmark_hash = wordmark_input(render_wordmark)
     for name, size in [
         ("macos/app-icon-1024.png", 1024),
         ("macos/app-icon-512.png", 512),
@@ -80,6 +96,7 @@ def generate():
     (ASSETS / "manifest.json").write_text(json.dumps({
         "artwork": outputs,
         "brandWordmark": "syntax-wordmark.png",
+        "brandWordmarkSourceSha256": wordmark_hash,
         "source": "Existing original Resources/AppIcon SVGs; bundled Open Sans font. Official Syntax wordmark from the app's bundled SVG, used with the Syntax team's permission.",
         "screenshots": "Native Windows: windows/screenshots/provenance.json. Native Mac captures must be made on a Mac. shared-ui-previews are not Store screenshots.",
     }, indent=2) + "\n", encoding="utf-8")
@@ -107,10 +124,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--native-platform", choices=["windows", "macos"])
     parser.add_argument("--native-directory", type=Path)
+    parser.add_argument("--render-wordmark", action="store_true", help="re-rasterize syntax-wordmark.png with Edge after the SVG changes")
     args = parser.parse_args()
     if bool(args.native_platform) != bool(args.native_directory):
         parser.error("--native-platform and --native-directory must be used together")
     if args.native_platform:
         import_native(args.native_platform, args.native_directory)
     else:
-        generate()
+        generate(args.render_wordmark)

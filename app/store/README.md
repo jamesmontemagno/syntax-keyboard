@@ -169,8 +169,11 @@ Generated listing artwork is in [assets](assets/):
 Reproduce the artwork:
 
 Use Windows with Edge installed, Node.js 22 or later, and Python 3.13 or later.
-The wordmark rasterizer uses the same isolated browser dependency as capture;
-the SVG geometry and official colors are unchanged.
+The committed `syntax-wordmark.png` is the generator's wordmark input because
+Edge versions anti-alias it slightly differently. After changing the bundled
+SVG, add `--render-wordmark` to re-rasterize it with the same isolated browser
+dependency as capture; the generator refuses to run against a stale raster.
+The SVG geometry and official colors are unchanged.
 
 ```powershell
 python -m pip install -r app\tools\store\requirements.txt
