@@ -321,7 +321,9 @@ vendor HID discovery, reads/backups, report-5 input callbacks, permission denial
 and recovery, unplug/reconnect, public foreground-app detection, the running-app
 picker, the menu bar item (close to menu bar, "Always keep running in the menu bar", Dock reopen, Quit) and the
 `SMAppService` login item under Sandbox. The existing USB entitlement is necessary but does not establish HID
-permission behavior or App Review eligibility. Have a person approve and observe
+permission behavior or App Review eligibility. The outgoing network entitlement (`com.apple.security.network.client`)
+is needed only so WKWebView's WebContent process can start under Sandbox; without it, the Store build shows a
+blank window. The app makes no network requests, so say so if App Review asks. Have a person approve and observe
 any reversible physical write test separately. Do not add a privileged helper,
 disable library validation, or weaken Sandbox just to get through signing.
 Do not submit to production until these checks pass.

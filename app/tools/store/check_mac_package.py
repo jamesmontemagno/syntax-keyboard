@@ -33,6 +33,8 @@ entitlements = subprocess.check_output(["codesign", "-d", "--entitlements", ":-"
 values = plistlib.loads(entitlements)
 if not values.get("com.apple.security.app-sandbox") or not values.get("com.apple.security.device.usb"):
     raise ValueError("The signed app must retain both App Sandbox and USB entitlements.")
+if not values.get("com.apple.security.network.client"):
+    raise ValueError("The signed app needs com.apple.security.network.client or WKWebView renders a blank page under App Sandbox.")
 if values.get("get-task-allow") or values.get("com.apple.security.cs.disable-library-validation"):
     raise ValueError("Development or disabled-library-validation entitlement found in Store payload.")
 output.mkdir(parents=True, exist_ok=True)
