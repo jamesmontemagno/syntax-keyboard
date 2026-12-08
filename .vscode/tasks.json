@@ -3,33 +3,15 @@
   "tasks": [
     {
       "label": "Run desktop app (Windows)",
-      "type": "process",
-      "command": "dotnet",
-      "args": [
-        "run",
-        "--project",
-        "src\\SyntaxKeyboard.App",
-        "--framework",
-        "net11.0-windows10.0.19041.0"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}\\app"
-      },
+      "type": "shell",
+      "command": "dotnet run --project app\\src\\SyntaxKeyboard.App\\SyntaxKeyboard.App.csproj --framework net11.0-windows10.0.19041.0",
       "problemMatcher": "$msCompile",
       "inAgents": true
     },
     {
       "label": "Restore desktop dependencies (Windows)",
-      "type": "process",
-      "command": "dotnet",
-      "args": [
-        "restore",
-        "src\\SyntaxKeyboard.App",
-        "-p:TargetFramework=net11.0-windows10.0.19041.0"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}\\app"
-      },
+      "type": "shell",
+      "command": "dotnet restore app\\src\\SyntaxKeyboard.App\\SyntaxKeyboard.App.csproj -p:TargetFramework=net11.0-windows10.0.19041.0",
       "problemMatcher": "$msCompile",
       "inAgents": true,
       "runOptions": {
@@ -38,14 +20,9 @@
     },
     {
       "label": "Test core (no hardware)",
-      "type": "process",
-      "command": "dotnet",
-      "args": [
-        "test",
-        "src\\SyntaxKeyboard.Core.Tests"
-      ],
+      "type": "shell",
+      "command": "dotnet test app\\src\\SyntaxKeyboard.Core.Tests\\SyntaxKeyboard.Core.Tests.csproj",
       "options": {
-        "cwd": "${workspaceFolder}\\app",
         "env": {
           "SYNTAX_HID_READ_TEST": "",
           "SYNTAX_HID_WRITE_TEST": ""
