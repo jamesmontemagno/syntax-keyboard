@@ -8,5 +8,8 @@
         <true/>
         <key>com.apple.security.device.usb</key>
         <true/>
+        <!-- Required by WKWebView's WebContent process under App Sandbox; without it BlazorWebView renders a blank page. -->
+        <key>com.apple.security.network.client</key>
+        <true/>
     </dict>
 </plist>
