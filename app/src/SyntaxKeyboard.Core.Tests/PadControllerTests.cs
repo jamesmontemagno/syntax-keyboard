@@ -34,6 +34,40 @@ public sealed class PadControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task AutomaticConnectionErrorRemainsAvailableUntilThePadIsGoneOrConnects()
+    {
+        await using var pad = await CreateAsync();
+        provider.Devices.Add(Usb);
+        provider.OpenError = new IOException("Input Monitoring denied.");
+        await pad.TickAsync();
+        Assert.Contains("Input Monitoring denied.", pad.ConnectionProblem);
+
+        var notices = new List<(string Text, bool Error)>();
+        pad.Notice += (text, error) => notices.Add((text, error));
+        time.Advance(TimeSpan.FromSeconds(15));
+        await pad.TickAsync();
+        Assert.Empty(notices);
+        Assert.Contains("Input Monitoring denied.", pad.ConnectionProblem);
+
+        provider.Devices.Clear();
+        time.Advance(TimeSpan.FromSeconds(15));
+        await pad.TickAsync();
+        Assert.Null(pad.ConnectionProblem);
+        Assert.Contains(notices, notice => !notice.Error && notice.Text.Contains("No pad found"));
+
+        provider.Devices.Add(Usb);
+        time.Advance(TimeSpan.FromSeconds(3));
+        await pad.TickAsync();
+        Assert.Single(notices, notice => notice.Error);
+
+        provider.OpenError = null;
+        time.Advance(TimeSpan.FromSeconds(15));
+        await pad.TickAsync();
+        Assert.Null(pad.ConnectionProblem);
+        Assert.NotNull(pad.Session);
+    }
+
+    [Fact]
     public async Task UserDisconnectSuppressesAutoConnectUntilPreferenceIsTurnedBackOn()
     {
         await using var pad = await CreateAsync();
@@ -295,10 +329,12 @@ public sealed class PadControllerTests : IDisposable
     {
         public List<HidDeviceInfo> Devices { get; } = [];
         public List<DemoTransport> Opened { get; } = [];
+        public Exception? OpenError { get; set; }
         public Task<IReadOnlyList<HidDeviceInfo>> DiscoverAsync() => Task.FromResult<IReadOnlyList<HidDeviceInfo>>(Devices.ToArray());
 
         public Task<IHidTransport> OpenAsync(HidDeviceInfo device)
         {
+            if (OpenError is { } error) throw error;
             var transport = new DemoTransport(device.IsReadOnly);
             Opened.Add(transport);
             return Task.FromResult<IHidTransport>(transport);

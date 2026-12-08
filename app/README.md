@@ -4,7 +4,7 @@ A local .NET MAUI Blazor Hybrid companion for the Syntax W909. The Razor editor 
 
 ## Status
 
-Windows builds and native cable reads have been verified with firmware `2.3.0400`. Mac Catalyst has an IOKit transport implementation, but **Mac builds, signing, input callbacks and physical-device behavior have not been verified on a real Mac**. Do not treat Windows or demo results as evidence of Mac support.
+Windows builds and native cable reads have been verified with firmware `2.3.0400`. On one Apple Silicon Mac, a signed Mac Catalyst development build was tested with the same firmware over USB: connection, Input Monitoring, live key selection, unplug/reconnect, backup, and reversible direct-key and text-macro writes with physical output confirmation. Intel, receiver operation, other macro types, lighting writes, profile switching, and Store distribution remain unverified on Mac.
 
 The original browser configurator in `../web/` remains unchanged.
 
@@ -84,7 +84,7 @@ Open the **Settings** tab (the gear at the end of the tabs). Its **Tray & startu
 
 The app is single-instance. Launching it again brings the existing window forward, and a second `--background` launch exits quietly. Preferences are stored in app-data `Preferences.json`.
 
-Windows detection, the tray, launch at login (Run key) and single-instance behavior are covered locally. Mac Catalyst uses the public `NSWorkspace` foreground and running-app APIs, an `NSStatusItem` menu bar item and `SMAppService` through Objective-C interop. An unavailable foreground API pauses automation visibly. The Mac pieces are compile-checked only: the real-Mac build, menu bar item, login item, app detection and hardware acceptance are still unverified.
+Windows detection, the tray, launch at login (Run key) and single-instance behavior are covered locally. Mac Catalyst uses the public `NSWorkspace` foreground and running-app APIs, an `NSStatusItem` menu bar item and `SMAppService` through Objective-C interop. An unavailable foreground API pauses automation visibly. Menu bar close/reopen and the app-picker UI were exercised on a Mac; login-item behavior, automatic foreground switching and menu-driven slot writes remain unverified there.
 
 ## Shortcuts and typed text
 
@@ -129,9 +129,9 @@ dotnet build app/src/SyntaxKeyboard.App -f net11.0-maccatalyst -p:RuntimeIdentif
 
 For Intel use `maccatalyst-x64`; distribution builds must cover both intended architectures. Windows cannot validate either Apple binary.
 
-The transport calls IOHIDManager/IOHIDDevice directly and uses a dedicated run loop for input callbacks. The sandbox entitlement enables USB access; no network entitlement is needed. A real, consistently signed build is needed for meaningful permission testing. If macOS denies key-state access, inspect **System Settings > Privacy & Security > Input Monitoring**; do not grant Accessibility or disable system protections speculatively.
+The transport calls IOHIDManager/IOHIDDevice directly and uses a dedicated run loop for input callbacks. The sandbox entitlement enables USB access; no network entitlement is needed. A real, consistently signed build is needed for meaningful permission testing. If macOS denies HID access, inspect **System Settings > Privacy & Security > Input Monitoring**; do not grant Accessibility or disable system protections speculatively.
 
-Required Mac acceptance: discover the correct vendor interface, read firmware/profile/backup, receive report-5 key states, exercise permission denial/recovery, unplug/reconnect, and perform a separately approved reversible mapping test. If Catalyst/IOKit is blocked, report the actual failure; do not silently introduce a helper process.
+On macOS 27.2.1 / Apple Silicon with Xcode 27.2, a signed development build discovered the vendor interface, read firmware and profile data, exported a backup, received report-5 key states, recovered after Input Monitoring was enabled, and reconnected after unplugging. Separately approved Key 1 direct-key and text-macro changes were read back, physically confirmed, restored, and verified. The macro test also required restoring unused raw slot bytes separately, as described below. This does not establish support for untested Mac configurations or operations. If Catalyst/IOKit is blocked, report the actual failure; do not silently introduce a helper process.
 
 ## Saving and recovery
 
@@ -140,6 +140,8 @@ Only Apply, Load into Profile, **Load into slot N** on the Keyboard tab, a profi
 Before each mutation, the app reads a fresh profile and saves a backup beneath its per-user app-data `Backups` directory. This includes direct lighting Apply, temporary preview and restoration, as well as profile loads that have an attached lighting preset. **Device & recovery** shows the path and provides export/copy actions. These files can contain private macro text; keep them local and do not attach them to public issues. Failed backup creation blocks writing. Partial backup files use a `.partial` suffix and are never presented as completed backups.
 
 Backups use `{"format":"w909-backup","version":1,...}`, plus your display-only `keycaps`, and can be restored using the browser configurator. This release intentionally has no full-profile restore/reset UI.
+
+Version-1 backups contain declared macro events, not unused bytes beyond a macro's recorded length. Clearing a macro writes an empty header but does not securely erase those trailing bytes on firmware 2.3.0400; they can still be read from the pad.
 
 Macro shortcuts use at most 16 slots per profile. Shared and orphaned macro data is not overwritten; encoder turns cannot run shortcuts. The app verifies stored bytes, but the firmware provides no atomic transaction or write acknowledgement. On disconnect, verification error or profile conflict, stop and reload. Unknown-delivery writes are never automatically retried and pending drafts are never replayed on reconnection.
 
@@ -162,7 +164,13 @@ dotnet test app\src\SyntaxKeyboard.Core.Tests --filter FullyQualifiedName~Hardwa
 Remove-Item Env:\SYNTAX_HID_READ_TEST
 ```
 
-The write test needs separate explicit approval each time. It saves a backup to `%LOCALAPPDATA%\SyntaxKeyboard\HardwareChecks`, temporarily maps physical Key 1 to F24, verifies it, then restores/verifies the original four bytes in a `finally` block. It does not change macros, lighting or the active profile. It passes only if Key 1 is the only change. All 80 key records, including unused and hidden ones, plus both knob tables, all macros, lighting and sleep must match afterward. Any other change is reported by step. Close the desktop app and browser configurator first; they share the pad's command channel. Do not press a profile-switch control during the test. Unplugging can still prevent restoration; retain the backup.
+The same read-only probe runs on macOS, with the desktop app closed:
+
+```sh
+SYNTAX_HID_READ_TEST=1 dotnet test app/src/SyntaxKeyboard.Core.Tests --filter FullyQualifiedName~HardwareReadOnlyProbe
+```
+
+The Windows-only write test needs separate explicit approval each time. It saves a backup to `%LOCALAPPDATA%\SyntaxKeyboard\HardwareChecks`, temporarily maps physical Key 1 to F24, verifies it, then restores/verifies the original four bytes in a `finally` block. It does not change macros, lighting or the active profile. It passes only if Key 1 is the only change. All 80 key records, including unused and hidden ones, plus both knob tables, declared macro contents, lighting and sleep must match afterward. Any other change is reported by step. Close the desktop app and browser configurator first; they share the pad's command channel. Do not press a profile-switch control during the test. Unplugging can still prevent restoration; retain the backup.
 
 The app performs the same check after each Apply and gallery load. If the pad changes a record that the save did not target, the app reports it and requires a reload.
 

@@ -152,7 +152,6 @@
                     <button disabled="@busy" @onclick="CopyBackupPath">Copy backup path</button>
                 }
                 <p>Backup files use the browser configurator's version-1 format. Use that app for full-profile restore.</p>
-                <p>Mac Catalyst transport is implemented but awaits real-Mac signing and hardware verification.</p>
             </details>
         </div>
 
@@ -292,7 +291,7 @@
         Caps.Changed += OnCapsChanged;
         if (Pad.Preferences.ConnectAutomatically)
             message = "Plug in your pad with a USB cable and it connects automatically. Your keyboard keeps its settings when this app is closed.";
-        if (Pad.StartupProblem is { } problem) { error = true; message = problem; }
+        if ((Pad.StartupProblem ?? Pad.ConnectionProblem) is { } problem) { error = true; message = problem; }
         await RefreshProfilesAsync();
         await SyncFromPad();
     }

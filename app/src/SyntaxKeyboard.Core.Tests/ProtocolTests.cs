@@ -47,8 +47,7 @@ public sealed class ProtocolTests
     public async Task HardwareReadOnlyProbe()
     {
         // Opt-in only. Read opcodes use SET_FEATURE, but never mutate configuration.
-        Assert.True(OperatingSystem.IsWindows());
-        var provider = new WindowsHidProvider();
+        IHidProvider provider = OperatingSystem.IsMacOS() ? new MacHidProvider() : new WindowsHidProvider();
         var device = (await provider.DiscoverAsync()).First(d => !d.IsReadOnly);
         await using var transport = await provider.OpenAsync(device);
         await using var session = new KeyboardSession(transport, new MemoryBackups());
@@ -70,8 +69,8 @@ internal sealed class HardwareFactAttribute : FactAttribute
 {
     public HardwareFactAttribute()
     {
-        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("SYNTAX_HID_READ_TEST") != "1")
-            Skip = "Opt-in Windows hardware read: set SYNTAX_HID_READ_TEST=1 with the pad attached.";
+        if (!(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()) || Environment.GetEnvironmentVariable("SYNTAX_HID_READ_TEST") != "1")
+            Skip = "Opt-in Windows/macOS hardware read: set SYNTAX_HID_READ_TEST=1 with the pad attached.";
     }
 }
 

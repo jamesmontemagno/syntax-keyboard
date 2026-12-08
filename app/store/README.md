@@ -247,8 +247,8 @@ python3 app/tools/store/generate_assets.py --native-platform macos --native-dire
 
 [capture-native-macos.sh](../tools/store/capture-native-macos.sh) sizes the
 window to 1440x900 points and prompts for each view. It saves shadow-free
-window captures, which are 2880x1800 on Retina. It hasn't been run yet because
-no Mac was available. The import rejects any size other than Apple's exact
+window captures, which are 2880x1800 on Retina. It hasn't been run yet.
+The import rejects any size other than Apple's exact
 16:10 Mac sizes.
 
 For any capture, use demo mode with fictional local layouts and no hardware.

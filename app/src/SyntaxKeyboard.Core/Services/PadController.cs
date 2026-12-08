@@ -23,7 +23,7 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     private readonly object startLock = new();
     private Task? initialization, loop;
     private DateTimeOffset nextConnect;
-    private volatile bool deviceLost, userDisconnected, connectFailing, disposed;
+    private volatile bool deviceLost, userDisconnected, disposed;
     // A profile key pressed on the pad: when to check the slot (UTC ticks, 0 = nothing pending) and the slot shown at the press.
     private long followAt;
     private int followFrom = -1;
@@ -47,6 +47,7 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     public string? LastApplication { get; private set; }
     public AppPreferences Preferences { get; private set; } = new();
     public string? StartupProblem { get; private set; }
+    public string? ConnectionProblem { get; private set; }
     // Set by the editor: automatic and tray switches wait while a control edit is unsaved.
     public bool HasDraft { get; set; }
     // Set while the App switching page is open so the last focused app updates even when switching is off.
@@ -204,6 +205,7 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         Require(lease);
         await ReplaceSessionAsync(null);
         userDisconnected = true;
+        ConnectionProblem = null;
     }
 
     public async Task ReloadAsync(Lease lease, CancellationToken cancellationToken = default)
@@ -228,10 +230,10 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         await preferencesStore.SaveAsync(preferences);
         var reconnect = preferences.ConnectAutomatically && !Preferences.ConnectAutomatically;
         Preferences = preferences;
+        if (!preferences.ConnectAutomatically || reconnect) ConnectionProblem = null;
         if (reconnect)
         {
             userDisconnected = false;
-            connectFailing = false;
             nextConnect = time.GetUtcNow();
         }
         RaiseChanged();
@@ -328,7 +330,13 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         {
             // The 2.4G receiver ignores writes, so only the cable connects automatically.
             var device = (await provider.DiscoverAsync()).FirstOrDefault(d => !d.IsReadOnly);
-            if (device is null) return changed;
+            if (device is null)
+            {
+                if (ConnectionProblem is null) return changed;
+                ConnectionProblem = null;
+                Notice?.Invoke("No pad found. Plug it in by USB to connect automatically.", false);
+                return true;
+            }
             await AttachAsync(await provider.OpenAsync(device), cancellationToken);
             Notice?.Invoke("Connected to your pad over USB. Settings loaded; nothing was changed.", false);
             return true;
@@ -336,11 +344,13 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         catch (Exception ex) when (IsDeviceError(ex))
         {
             nextConnect = time.GetUtcNow() + ConnectRetry;
-            if (!connectFailing)
+            var problem = $"Couldn't connect to your pad automatically. {ex.Message} Retrying in the background.";
+            if (ConnectionProblem != problem)
             {
-                connectFailing = true;
+                ConnectionProblem = problem;
                 log.LogWarning(ex, "Automatic connection failed");
-                Notice?.Invoke($"Couldn't connect to your pad automatically. {ex.Message} Retrying in the background.", true);
+                Notice?.Invoke(problem, true);
+                return true;
             }
             return changed;
         }
@@ -518,7 +528,7 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         catch { await next.DisposeAsync(); throw; }
         await ReplaceSessionAsync(next);
         userDisconnected = false;
-        connectFailing = false;
+        ConnectionProblem = null;
     }
 
     private async Task ReplaceSessionAsync(KeyboardSession? next)
