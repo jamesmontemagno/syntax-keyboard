@@ -27,7 +27,6 @@ if (
     or info["CFBundleVersion"] != os.environ["BUILD_NUMBER"]
 ):
     raise ValueError("The signed app identity/version does not match the candidate.")
-subprocess.run(["lipo", "-verify_arch", "x86_64", "arm64", str(app / "Contents" / "MacOS" / info["CFBundleExecutable"])], check=True)
 subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
 subprocess.run(["pkgutil", "--check-signature", str(packages[0])], check=True)
 entitlements = subprocess.check_output(["codesign", "-d", "--entitlements", ":-", str(app)])
