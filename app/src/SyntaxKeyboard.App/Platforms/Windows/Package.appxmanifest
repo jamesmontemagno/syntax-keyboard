@@ -38,8 +38,9 @@
         <uap:SplashScreen Image="$placeholder$.png" />
       </uap:VisualElements>
       <Extensions>
-        <!-- Launch at login. Off until the user turns it on in App switching; TaskId matches WindowsLoginItemService. -->
-        <uap5:Extension Category="windows.startupTask" Executable="$targetnametoken$.exe" EntryPoint="Windows.FullTrustApplication">
+        <!-- Launch at login. Off until the user turns it on in App switching; TaskId matches WindowsLoginItemService.
+             MakeAppx does not expand $targetnametoken$ here, so this must name the real executable. -->
+        <uap5:Extension Category="windows.startupTask" Executable="SyntaxKeyboard.App.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:StartupTask TaskId="SyntaxKeyboardStartup" Enabled="false" DisplayName="Syntax Keyboard" />
         </uap5:Extension>
       </Extensions>
