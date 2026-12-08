@@ -60,13 +60,23 @@ To change lights directly, connect by USB, reload the pad, select a preset, conf
 
 Open **App switching**, add any number of app rules, select slot 1 or 2 for each, and choose a **General** fallback slot. Multiple apps can share a slot; this does not put more than two layouts onboard. Load your preferred layouts into those slots separately in Profiles.
 
-Windows rules match exact process names, case-insensitively (`Code.exe` and `Code` are equivalent). Mac rules match bundle IDs. Focus an app, return to the configurator and use **Add last focused app** to avoid guessing its identity. Only app identity is read: no window titles, keystrokes or app content. Detection polls every 500 ms without installing keyboard hooks. No recognized foreground app means no switch; the configurator itself never triggers General.
+Windows rules match exact process names, case-insensitively (`Code.exe` and `Code` are equivalent). Mac rules match bundle IDs. **Add app** opens a picker instead of asking you to type identities. It shows **Running now**, which lists apps with a normal window on Windows (name and icon from the exe) or regular Dock apps on Mac (`NSWorkspace`). It also shows **Suggested**: known apps such as VS Code, Teams, Slack, Zoom, Edge, Chrome, Figma, Discord and OBS. Search filters both lists. **Add last focused** adds the app you used just before returning to the configurator. If an app isn't listed, enter its process name or bundle ID by hand. The running-app list is read only while the picker is open and is never saved or sent anywhere; only the rules you add are stored. Only app identity is read: no window titles, keystrokes or app content. Detection polls every 500 ms without installing keyboard hooks. No recognized foreground app means no switch; the configurator itself never triggers General.
 
 Switching is **off by default**. Check **Automatically switch onboard slots** and save to authorize automatic slot-switch writes. The setting and rules persist in app-data `AppSwitching.json`. A focused app must stay unchanged for one second before a switch. Already-active destinations are skipped. Automation waits while device work is running, editor drafts exist, the pad needs reloading, firmware is unacknowledged, or the connection is absent/read-only. Switches use the existing serialized, backed-up and verified profile-switch operation; mappings, macros, lighting and sleep are not rewritten.
 
-A switch error or detected disconnect pauses automation without retry. Reconnect/reload as appropriate, then explicitly **Resume automatic switching**. Keep the application/window running; there is no tray, login startup or background service. Closing the app stops monitoring. Demo mode can exercise rules without touching physical hardware.
+When the pad is unplugged, automation waits and switches again once a writable USB connection is back. A switch error or a focused-app detection failure pauses automation without retry. Reconnect or reload as appropriate, then explicitly **Resume**. You can also pause it yourself. Demo mode can exercise rules without touching physical hardware.
 
-Windows detection and the Windows build are covered locally. Mac Catalyst uses the public `NSWorkspace` foreground-app API through Objective-C interop when that class is available; an unavailable API pauses automation visibly. Real-Mac build, app-detection behavior and hardware acceptance are still unverified.
+### Tray, menu bar and startup
+
+The **Tray & startup** card (**Menu bar & startup** on Mac) on the App switching page applies immediately:
+
+- **Keep running in the system tray / menu bar when the window is closed** (on by default) only takes effect while automatic switching is on. Closing the window then hides it and monitoring continues. The tray icon is a yellow `1` or `2` for the active onboard slot, gray while automation is paused, and an outlined dash with no pad connected; the Mac menu bar item shows the slot number, "paused", or a dash. Both offer the pad status, **Pause/Resume automatic switching**, **Use onboard slot 1/2**, **Open Syntax Keyboard** and **Quit**. Picking a slot there pauses automation until you resume it, so your choice sticks. Slot picks are refused while an edit is unsaved or the connection isn't a writable USB one. With switching off, or with this setting off, closing the window quits the app as before.
+- **Launch at login** is off by default. Store (MSIX) builds use the package's `StartupTask`. Unpackaged development builds write the per-user `HKCU\...\CurrentVersion\Run` value `SyntaxKeyboard`. Mac uses `SMAppService.mainApp` (macOS 13+) and opens the window at login. Windows login starts pass `--background`, so the app starts hidden in the tray when switching and keep-running are on; otherwise the window opens. If the startup entry is turned off in Task Manager or Windows Settings, the checkbox is disabled and **Open Startup apps settings** takes you there. On Mac, an entry awaiting approval in Login Items shows **Open Login Items settings**.
+- **Connect automatically over USB** (on by default) scans every few seconds for a cable-connected pad, connects and reads its settings without changing anything, and reconnects after an unplug. Choosing **Disconnect** pauses this until you connect again or turn the setting back on. The 2.4G receiver never connects automatically.
+
+The app is single-instance. Launching it again brings the existing window forward, and a second `--background` launch exits quietly. Preferences are stored in app-data `Preferences.json`.
+
+Windows detection, the tray, launch at login (Run key) and single-instance behavior are covered locally. Mac Catalyst uses the public `NSWorkspace` foreground and running-app APIs, an `NSStatusItem` menu bar item and `SMAppService` through Objective-C interop. An unavailable foreground API pauses automation visibly. The Mac pieces are compile-checked only: the real-Mac build, menu bar item, login item, app detection and hardware acceptance are still unverified.
 
 ## Shortcuts and typed text
 
@@ -88,7 +98,7 @@ dotnet run --project app\src\SyntaxKeyboard.App -f net11.0-windows10.0.19041.0
 
 In VS Code's Agents window, the **Run** button offers **Run desktop app (Windows)**, **Restore desktop dependencies (Windows)**, and **Test core (no hardware)** from [`.vscode/tasks.json`](../.vscode/tasks.json). New worktrees automatically restore the Windows app's dependencies; install the prerequisites above first. The core-test task explicitly disables the opt-in hardware tests.
 
-Connect the pad using a USB **data** cable, select **Scan for a pad**, then **Connect**. Close other configurators if the device is busy. No replacement HID driver is required. The 2.4G receiver can read settings only while the pad is in receiver mode; it cannot save or switch profiles. Bluetooth configuration is not supported.
+Connect the pad using a USB **data** cable. With **Connect automatically over USB** on (the default), the app connects by itself within a few seconds; otherwise select **Scan for a pad**, then **Connect**. Close other configurators if the device is busy. No replacement HID driver is required. The 2.4G receiver can read settings only while the pad is in receiver mode; it cannot save or switch profiles. Bluetooth configuration is not supported.
 
 Configuration uses feature report 6 on vendor page `0xFF01`. Live key state uses report 5 on page `0xFF00`, a separate collection/handle on Windows. The app does not open the standard keyboard/mouse collections or install global keyboard hooks.
 
@@ -109,7 +119,7 @@ Required Mac acceptance: discover the correct vendor interface, read firmware/pr
 
 ## Saving and recovery
 
-Only Apply, Load into Profile, a profile-switch button or explicitly enabled app-switching rules change configuration. Selecting controls, editing fields, saving a local profile and scanning do not. Connecting reads settings and captures originals; previously enabled automation can then select a slot. Profile switching changes what the pad actually uses. Pressing a mapped profile-switch key outside the editor can invalidate the loaded state; reload before applying.
+Only Apply, Load into Profile, a profile-switch button, a tray/menu bar slot pick or explicitly enabled app-switching rules change configuration. Selecting controls, editing fields, saving a local profile and scanning do not. Connecting, including automatic connection, reads settings and captures originals; previously enabled automation can then select a slot. Profile switching changes what the pad actually uses. Pressing a mapped profile-switch key outside the editor can invalidate the loaded state; reload before applying.
 
 Before each mutation, the app reads a fresh profile and saves a backup beneath its per-user app-data `Backups` directory. This includes direct lighting Apply, temporary preview and restoration, as well as profile loads that have an attached lighting preset. **Device & recovery** shows the path and provides export/copy actions. These files can contain private macro text; keep them local and do not attach them to public issues. Failed backup creation blocks writing. Partial backup files use a `.partial` suffix and are never presented as completed backups.
 
@@ -125,7 +135,7 @@ node app\tools\generate-catalog.mjs
 node app\tools\verify-compatibility.mjs app\src\SyntaxKeyboard.Core.Tests\bin\Debug\net11.0\compatibility.json
 ```
 
-The generator derives key/action tables and demo defaults directly from the browser's canonical `web/w909-keys.js`, and the themed lighting presets from `app/tools/lighting-looks.mjs`. Commit its generated output when changing those source files. The desktop pad glow and lighting thumbnails come from `wwwroot/lightsim.js`; they approximate the firmware effects and are not captures of the real LEDs.
+The generator derives key/action tables and demo defaults directly from the browser's canonical `web/w909-keys.js`, and the themed lighting presets from `app/tools/lighting-looks.mjs`. Commit its generated output when changing those source files. The desktop pad glow and lighting thumbnails come from `wwwroot/lightsim.js`; they approximate the firmware effects and are not captures of the real LEDs. The Windows tray icons in `Platforms/Windows/Tray` are generated by `python app\tools\generate-tray-icons.py` (Pillow) and embedded as resources; rerun it and commit the `.ico` files after changing their design.
 
 Hardware tests are off by default and report as skipped. Close the desktop app and other configurators before running them:
 

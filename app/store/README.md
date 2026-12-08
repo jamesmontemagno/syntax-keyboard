@@ -223,9 +223,12 @@ restores the folder afterwards and refuses to run if a previous backup remains.
 It drives the WebView2 UI through a loopback-only remote-debugging port, never
 connects hardware, and captures only the app window with Win32 `PrintWindow`
 ([WindowCapture.ps1](../tools/store/WindowCapture.ps1)). Starter profiles are
-created through the real Gallery UI. App-switching rules are typed but neither
-saved nor enabled. The "Last focused app" hint shows a live process name, so
-check it before uploading.
+created through the real Gallery UI. App-switching rules are added from the
+app picker's Suggested list (VS Code, Teams, Slack) and the picker is closed
+before capture, so this machine's running apps never appear. Rules are neither
+saved nor enabled. The script refuses to start if the app is already running,
+because it is single-instance. The "Last focused" button shows a live process
+name, so check it before uploading.
 
 **Mac: still required on a Mac.** Mac Catalyst cannot run on Windows, so no Mac
 screenshots are included. Don't substitute Windows or shared-UI captures. On a
@@ -280,7 +283,10 @@ the separate optional hero is **not** a screenshot.
 
 Windows: run the Windows App Certification Kit, install from Internal Testing on
 x64 and ARM64, launch WebView2, inspect permissions, read the cable/receiver, and
-exercise disconnect/recovery and app-switching pause/resume. Local packaging
+exercise disconnect/recovery and app-switching pause/resume. Also check the tray
+(close to tray, menu actions, Quit), launch at login through the package's
+StartupTask (enable, sign out and in, then disable in Settings > Apps > Startup)
+and automatic USB reconnect. Local packaging
 currently reports four PRI263 warnings for MAUI's translated controls resource
 DLLs; packaging succeeds, but do not assume Store certification accepts them.
 Check resource loading and WACK results before approving production.
@@ -288,8 +294,9 @@ Check resource loading and WACK results before approving production.
 Mac: neither a Windows build nor the preview host establishes Mac support. Test
 the consistently Store-signed sandboxed app on Intel and Apple Silicon. Verify
 vendor HID discovery, reads/backups, report-5 input callbacks, permission denial
-and recovery, unplug/reconnect, and public foreground-app detection under
-Sandbox. The existing USB entitlement is necessary but does not establish HID
+and recovery, unplug/reconnect, public foreground-app detection, the running-app
+picker, the menu bar item (close to menu bar, Dock reopen, Quit) and the
+`SMAppService` login item under Sandbox. The existing USB entitlement is necessary but does not establish HID
 permission behavior or App Review eligibility. Have a person approve and observe
 any reversible physical write test separately. Do not add a privileged helper,
 disable library validation, or weaken Sandbox just to get through signing.

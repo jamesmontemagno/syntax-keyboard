@@ -25,14 +25,19 @@ foreach (var platform in new[] { "Windows", "macOS" })
     }
 }
 await switching.SaveAsync(new(false, 0,
-    [new("Code.exe", 0), new("ms-teams.exe", 1), new("GitHubCopilot.exe", 0)]));
+    [new("Code.exe", 0), new("ms-teams.exe", 1), new("slack.exe", 1)]));
 builder.Services.AddSingleton(profiles);
 builder.Services.AddSingleton(lights);
 builder.Services.AddSingleton(switching);
+builder.Services.AddSingleton(new AppPreferencesStore(Path.Combine(data, "Preferences.json")));
 builder.Services.AddSingleton<IHidProvider, NoHardwareProvider>();
 builder.Services.AddSingleton<IBackupStore, DemoBackups>();
 builder.Services.AddSingleton<IForegroundApplicationSource, NoForeground>();
+builder.Services.AddSingleton<IRunningApplicationSource, SampleRunningApps>();
+builder.Services.AddSingleton<ILoginItemService, DemoLoginItem>();
+builder.Services.AddSingleton<PadController>();
 var app = builder.Build();
+app.Services.GetRequiredService<PadController>().Start();
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapGet("/app.css", () => Results.File(Path.Combine(AppContext.BaseDirectory, "wwwroot", "app.css"), "text/css"));
@@ -58,4 +63,28 @@ sealed class DemoBackups : IBackupStore
 sealed class NoForeground : IForegroundApplicationSource
 {
     public ForegroundApplication? GetCurrent() => new("", true);
+}
+
+// A fixed desktop for screenshots; the host never lists the real machine's apps.
+sealed class SampleRunningApps : IRunningApplicationSource
+{
+    public Task<IReadOnlyList<RunningApplication>> GetRunningAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<RunningApplication>>(
+        [
+            new("Code.exe", "Visual Studio Code"),
+            new("ms-teams.exe", "Microsoft Teams"),
+            new("msedge.exe", "Microsoft Edge"),
+            new("obs64.exe", "OBS Studio"),
+            new("Figma.exe", "Figma"),
+            new("Spotify.exe", "Spotify"),
+            new("WindowsTerminal.exe", "Windows Terminal"),
+        ]);
+}
+
+sealed class DemoLoginItem : ILoginItemService
+{
+    private LoginItemState state = LoginItemState.Off;
+    public Task<LoginItemState> GetStateAsync() => Task.FromResult(state);
+    public Task<LoginItemState> SetEnabledAsync(bool enabled) => Task.FromResult(state = enabled ? LoginItemState.On : LoginItemState.Off);
+    public void OpenSystemSettings() { }
 }

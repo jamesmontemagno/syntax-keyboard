@@ -18,6 +18,9 @@ const port = 9339;
 
 if (!existsSync(exe)) throw new Error(`Build the Release Windows app first: ${exe}`);
 if (existsSync(saved)) throw new Error(`A previous capture backup still exists; restore it manually: ${saved}`);
+// The app is single-instance: a second launch only activates the running copy (which may be in the tray).
+if (execFileSync('tasklist', ['/FI', 'IMAGENAME eq SyntaxKeyboard.App.exe', '/NH'], { encoding: 'utf8' }).includes('SyntaxKeyboard.App.exe'))
+  throw new Error('Quit Syntax Keyboard first (check the system tray); captures need a fresh instance.');
 mkdirSync(output, { recursive: true });
 
 const helper = (args) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass',
@@ -78,22 +81,21 @@ try {
   await page.getByRole('button', { name: 'Breathing / Calm', exact: false }).click();
   await capture('04-lighting', await page.locator('.lighting-panel').evaluate(e => e.getBoundingClientRect().top + scrollY));
   await page.getByRole('button', { name: 'App switching', exact: true }).click();
-  // Example rules are typed into the real editor but not saved or enabled.
-  const rules = [['Code.exe', '0'], ['ms-teams.exe', '1'], ['slack.exe', '1']];
-  for (let i = 0; i < rules.length; i++) {
-    await page.getByRole('button', { name: 'Add app rule', exact: true }).click();
-    await page.getByRole('textbox', { name: 'App identity' }).nth(i).waitFor();
+  // Example rules are added through the real picker but not saved or enabled. The picker lists this machine's
+  // running apps, so it's closed again before the capture.
+  const rules = [['Visual Studio Code', 'Code.exe', '0'], ['Microsoft Teams', 'ms-teams.exe', '1'], ['Slack', 'slack.exe', '1']];
+  await page.getByRole('button', { name: 'Add app', exact: true }).click();
+  const picker = page.getByRole('region', { name: 'Choose an app' });
+  for (const [name] of rules) {
+    await picker.getByRole('button', { name: `Add ${name}`, exact: true }).click();
+    await picker.getByRole('button', { name: `${name} already has a rule`, exact: true }).waitFor();
   }
-  for (let i = 0; i < rules.length; i++) {
-    const row = page.locator('.switching-rules .rule-row:not(.rule-heading):not(.fallback-rule)').nth(i);
-    await row.getByRole('textbox', { name: 'App identity' }).fill(rules[i][0]);
-    await row.locator('select').selectOption(rules[i][1]);
-  }
+  await page.getByRole('button', { name: 'Close app list', exact: true }).click();
+  await picker.waitFor({ state: 'detached' });
+  for (const [name, , slot] of rules) await page.getByRole('combobox', { name: `Slot for ${name}`, exact: true }).selectOption(slot);
   await page.evaluate(() => document.activeElement?.blur());
-  for (let i = 0; i < rules.length; i++) {
-    const value = await page.getByRole('textbox', { name: 'App identity' }).nth(i).inputValue();
-    if (value !== rules[i][0]) throw new Error(`Rule ${i + 1} is "${value}", expected ${rules[i][0]}.`);
-  }
+  const identities = await page.locator('.switching-rules .rule-row:not(.rule-heading):not(.fallback-rule) .rule-app code').allTextContents();
+  if (identities.join() !== rules.map(r => r[1]).join()) throw new Error(`Rules are ${identities.join(', ')}, expected ${rules.map(r => r[1]).join(', ')}.`);
   await capture('05-app-switching', await page.locator('.switching-settings').evaluate(e => e.getBoundingClientRect().top + scrollY - 24));
   if (errors.length) throw new Error(errors.join('\n'));
   writeFileSync(join(output, 'provenance.json'), JSON.stringify({

@@ -20,7 +20,7 @@ steps=(
   "02-profiles|Gallery: create the VS Code / macOS starter, then open Profiles and select it."
   "03-gallery|Open Gallery, pick macOS, and select the VS Code starter."
   "04-lighting|Open Lighting and select Breathing / Calm."
-  "05-app-switching|Open App switching and type rules: com.microsoft.VSCode -> Slot 1, com.microsoft.teams2 -> Slot 2 (don't save)."
+  "05-app-switching|Open App switching, choose Add app and add Visual Studio Code (Slot 1) and Microsoft Teams (Slot 2). Close the app list before capturing (don't save)."
 )
 for step in "${steps[@]}"; do
   file="${step%%|*}"

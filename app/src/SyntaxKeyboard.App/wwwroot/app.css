@@ -70,6 +70,40 @@ p { color: var(--muted); margin: 8px 0; max-width: 70ch; }
 .rule-row input::placeholder { color: var(--muted); }
 .fallback-rule { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 .fallback-rule p { margin: 2px 0; }
+.switching-state { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 12px 0 0; color: #d3d5d9; font-size: 13px; }
+.switching-state button { margin-left: 4px; }
+.status-dot.paused { background: var(--yellow); }
+.rule-app { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rule-app > div, .app-picker li > div { display: flex; flex-direction: column; min-width: 0; }
+.rule-app strong, .app-picker strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rule-app code, .app-picker code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 11px/1.4 "Cascadia Mono", "SF Mono", Consolas, monospace; }
+.app-mark { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; overflow: hidden; }
+.app-mark img { width: 24px; height: 24px; object-fit: contain; }
+.app-mark.monogram { background: hsl(var(--hue) 32% 26%); border: 1px solid hsl(var(--hue) 30% 40%); color: hsl(var(--hue) 70% 86%); font-weight: 700; font-size: 14px; }
+.rules-empty { margin: 4px 0 16px; }
+.rule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app-picker { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.picker-bar { display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.picker-bar input, .picker-manual input { flex: 1; min-width: 0; padding: 9px 12px; color: var(--text); background: #282a2e; border: 1px solid #53555b; border-radius: 7px; }
+.picker-bar input::placeholder, .picker-manual input::placeholder { color: var(--muted); }
+.picker-lists { height: 320px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 12px; scrollbar-gutter: stable; }
+.picker-lists h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 0 6px; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.picker-lists .hint { margin: 0 0 8px; }
+.app-picker ul { list-style: none; margin: 0 0 6px; padding: 0; }
+.app-picker li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 8px; }
+.app-picker li:hover { background: #24262a; }
+.app-picker li button { min-height: 32px; padding: 4px 14px; }
+.picker-manual { padding: 12px; border-top: 1px solid var(--line); }
+.picker-manual label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.picker-manual > div { display: flex; gap: 8px; }
+.background-panel .library-title { padding-bottom: 8px; }
+.preference-list { padding: 0 24px 16px; max-width: 900px; }
+.preference { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+.preference input[type=checkbox] { margin-top: 3px; }
+.preference label { display: block; font-weight: 600; cursor: pointer; }
+.preference small { display: block; max-width: 70ch; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.preference-note { display: block; margin-top: 4px; color: #ffe4a0; }
+.preference button.ghost { margin: 6px 0 0 -10px; color: var(--yellow); }
 @media (max-width: 700px) {
     .rule-row { grid-template-columns: minmax(120px, 1fr) 110px; }
     .rule-row button { grid-column: 1 / -1; justify-self: start; }

@@ -3,10 +3,8 @@
 @using Microsoft.Extensions.Logging
 @implements IAsyncDisposable
 @inject IHidProvider Provider
-@inject IBackupStore Backups
 @inject ProfileLibrary Library
-@inject AppSwitchStore SwitchStore
-@inject IForegroundApplicationSource ForegroundApps
+@inject PadController Pad
 @inject ILogger<Home> Logger
 
 <PageTitle>Syntax Keyboard</PageTitle>
@@ -14,11 +12,11 @@
 <header class="app-bar">
     <h1 class="brand"><img src="syntax-wordmark.svg" alt="Syntax" /><span>Keyboard</span></h1>
     <nav class="app-tabs" aria-label="Main navigation">
-        <button aria-current="@(activeTab == "keyboard" ? "page" : null)" @onclick='() => activeTab = "keyboard"' disabled="@(busy || HasLightingPreview)">Keyboard</button>
+        <button aria-current="@(activeTab == "keyboard" ? "page" : null)" @onclick='() => ShowTab("keyboard")' disabled="@(busy || HasLightingPreview)">Keyboard</button>
         <button aria-current="@(activeTab == "profiles" ? "page" : null)" @onclick='() => ShowTab("profiles")' disabled="@(busy || HasLightingPreview)">Profiles</button>
         <button aria-current="@(activeTab == "gallery" ? "page" : null)" @onclick='() => ShowTab("gallery")' disabled="@(busy || HasLightingPreview)">Gallery</button>
         <button aria-current="@(activeTab == "lighting" ? "page" : null)" @onclick='() => ShowTab("lighting")' disabled="@(busy || HasLightingPreview)">Lighting</button>
-        <button aria-current="@(activeTab == "switching" ? "page" : null)" @onclick='() => activeTab = "switching"' disabled="@(busy || HasLightingPreview)">App switching</button>
+        <button aria-current="@(activeTab == "switching" ? "page" : null)" @onclick='() => ShowTab("switching")' disabled="@(busy || HasLightingPreview)">App switching</button>
     </nav>
     <div class="bar-status">
         <div class="connection"><span class="status-dot @(session is null ? "" : "online")"></span>@ConnectionLabel</div>
@@ -59,8 +57,9 @@
     </div>
 
     <div hidden="@(activeTab != "switching")">
-        <AppSwitchingPanel Settings="@switchSettings" Busy="@busy" Ready="@switchSettingsReady" Paused="@switchingPaused"
-                           Status="@SwitchingStatus" LastApplication="@lastApplication" SaveSettings="SaveSwitchSettings" Resume="ResumeSwitching" />
+        <AppSwitchingPanel Settings="@Pad.Switching" Busy="@busy" Ready="@Pad.SwitchingReady" Paused="@(Pad.Pause != SwitchingPause.None)"
+                           Status="@Pad.SwitchingStatus" LastApplication="@Pad.LastApplication" Preferences="@Pad.Preferences"
+                           SaveSettings="SaveSwitchSettings" SavePreferences="SavePreferences" Resume="ResumeSwitching" Pause="PauseSwitching" />
     </div>
 
     <div hidden="@(activeTab != "lighting")">
@@ -138,7 +137,8 @@
 </main>
 
 @code {
-    private KeyboardSession? session;
+    private KeyboardSession? session => Pad.Session;
+    private KeyboardSession? knownSession;
     private ProfileSnapshot snapshot = ActionCatalog.Factory();
     private IReadOnlyList<HidDeviceInfo> devices = [];
     private string deviceId = "";
@@ -146,120 +146,112 @@
     private ProfileLibraryPanel? libraryPanel;
     private string activeTab = "keyboard";
     private int profileRefreshToken, lightingRefreshToken;
-    private bool busy, error, dirty, pressToSelect, disposed, deviceLost;
+    private bool busy, error, pressToSelect, disposed;
+    // The controller holds the draft flag so background and tray switches never change slots under an unsaved edit.
+    private bool dirty { get => Pad.HasDraft; set => Pad.HasDraft = value; }
+    private PadController.Lease? lease;
     private string message = "Plug in with USB, then scan. Your keyboard keeps its settings when this app is closed.";
     private readonly ActionDraft draft = new();
 
     private Task ShowTab(string tab)
     {
         activeTab = tab;
+        Pad.WatchFocusedApp = tab == "switching";
         if (tab is "profiles" or "gallery") profileRefreshToken++;
         if (tab == "lighting") lightingRefreshToken++;
         return Task.CompletedTask;
     }
     private HashSet<int> held = [];
-    private AppSwitchSettings switchSettings = AppSwitchSettings.Default;
-    private readonly AppSwitchPolicy switchPolicy = new();
-    private readonly CancellationTokenSource monitorCancellation = new();
-    private Task? monitor;
     private CancellationTokenSource? lightingPreviewCountdownCancellation;
     private Task? lightingPreviewCountdown;
-    private bool switchSettingsReady, switchingPaused;
-    private string? lastApplication;
     private bool HasLightingPreview => session?.HasLightingPreview == true;
-    private string SwitchingStatus => !switchSettingsReady ? "Switching settings could not be loaded. Automation is unavailable."
-        : !switchSettings.Enabled ? "Automatic switching is off."
-        : switchingPaused ? "Automatic switching is paused. Resolve the error and reload the pad before resuming."
-        : session is null ? "Waiting for a connected pad."
-        : IsDemo ? "Demo connected: rules affect only the simulated pad."
-        : !CanWrite ? "Waiting for a writable USB connection and verified pad state."
-        : dirty || busy ? "Paused during editing or device work."
-        : $"Watching the focused app. General uses slot {switchSettings.FallbackSlot + 1}.";
 
     protected override async Task OnInitializedAsync()
     {
+        await Pad.InitializeAsync();
+        Pad.Changed += OnPadChanged;
+        Pad.KeysChanged += OnKeys;
+        Pad.Notice += OnNotice;
+        Pad.WindowVisibilityChanged += OnWindowVisibilityChanged;
+        if (Pad.Preferences.ConnectAutomatically)
+            message = "Plug in your pad with a USB cable and it connects automatically. Your keyboard keeps its settings when this app is closed.";
+        if (Pad.StartupProblem is { } problem) { error = true; message = problem; }
+        await SyncFromPad();
+    }
+
+    private void OnPadChanged() => _ = InvokeAsync(SyncFromPad);
+
+    // Adopts connections and slot changes made in the background or from the tray.
+    private async Task SyncFromPad()
+    {
+        if (disposed) return;
+        var current = Pad.Session;
+        var sessionChanged = !ReferenceEquals(current, knownSession);
+        if (!busy && (sessionChanged || (current?.Snapshot is { } latest && !ReferenceEquals(latest, snapshot))))
+        {
+            var next = current?.Snapshot ?? ActionCatalog.Factory();
+            var profileChanged = sessionChanged || next.Profile != snapshot.Profile;
+            knownSession = current;
+            snapshot = next;
+            if (sessionChanged) pressToSelect = false;
+            if (profileChanged) { selected = null; dirty = false; held.Clear(); }
+            else if (selected is not null && !dirty) LoadEditor(selected);
+            if (libraryPanel is not null) await libraryPanel.RefreshAsync();
+        }
+        StateHasChanged();
+    }
+
+    private void OnNotice(string text, bool isError) => _ = InvokeAsync(() =>
+    {
+        if (disposed || busy) return;
+        message = text; error = isError;
+        StateHasChanged();
+    });
+
+    private void OnWindowVisibilityChanged(bool visible)
+    {
+        if (visible) return;
+        // A hidden window can't show an unsaved edit, so drop it before background switching moves slots.
+        _ = InvokeAsync(async () =>
+        {
+            if (disposed) return;
+            if (dirty) CancelEdit();
+            if (HasLightingPreview) await RestoreLightingPreview();
+            StateHasChanged();
+        });
+    }
+
+    private Task SaveSwitchSettings(AppSwitchSettings settings) => Run("Saving app switching rules locally...",
+        () => Pad.SaveSwitchingAsync(lease!, settings),
+        "Rules saved. Automatic switching only selects onboard slots; it never loads layouts.");
+
+    private async Task SavePreferences(AppPreferences preferences)
+    {
         try
         {
-            switchSettings = await SwitchStore.ReadAsync();
-            switchSettingsReady = true;
+            await Pad.SavePreferencesAsync(preferences);
+            error = false; message = "Preference saved.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Logger.LogError(ex, "Reading automatic switching settings failed");
+            Logger.LogError(ex, "Saving app preferences failed");
             error = true; message = ex.Message;
         }
-        monitor = MonitorApplicationsAsync();
     }
-
-    private async Task MonitorApplicationsAsync()
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
-        try
-        {
-            while (await timer.WaitForNextTickAsync(monitorCancellation.Token))
-                await InvokeAsync(CheckForegroundApplication);
-        }
-        catch (OperationCanceledException) when (monitorCancellation.IsCancellationRequested) { }
-    }
-
-    private async Task CheckForegroundApplication()
-    {
-        if (disposed || !switchSettingsReady) return;
-        try
-        {
-            if (switchingPaused || (!switchSettings.Enabled && activeTab != "switching"))
-            {
-                switchPolicy.Reset();
-                return;
-            }
-            var app = ForegroundApps.GetCurrent();
-            if (app is { IsConfigurator: false } && lastApplication != app.Identity)
-            {
-                lastApplication = app.Identity;
-                StateHasChanged();
-            }
-            var slot = switchPolicy.Observe(switchSettings, app, snapshot.Profile, CanWrite && !busy && !dirty, DateTimeOffset.UtcNow);
-            if (slot is null) return;
-            await SwitchProfile(slot.Value);
-            if (error) switchingPaused = true;
-            switchPolicy.Reset();
-            StateHasChanged();
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or
-            System.ComponentModel.Win32Exception or NotSupportedException or EntryPointNotFoundException or DllNotFoundException)
-        {
-            Logger.LogError(ex, "Foreground app detection failed");
-            switchingPaused = true;
-            switchPolicy.Reset();
-            error = true; message = $"Automatic switching paused: {ex.Message}";
-            StateHasChanged();
-        }
-    }
-
-    private Task SaveSwitchSettings(AppSwitchSettings settings) => Run("Saving app switching rules locally...", async () =>
-    {
-        if (!switchSettingsReady) throw new InvalidOperationException("Resolve the settings file error and reopen the app before saving rules.");
-        await SwitchStore.SaveAsync(settings);
-        switchSettings = settings;
-        switchPolicy.Reset();
-    }, "Rules saved. Automatic switching only selects onboard slots; it never loads layouts.");
 
     private Task ResumeSwitching()
     {
-        if (busy) return Task.CompletedTask;
-        if (!CanWrite)
-        {
-            error = true; message = "Connect by cable and reload the pad before resuming automatic switching.";
-            return Task.CompletedTask;
-        }
-        switchingPaused = false;
-        switchPolicy.Reset();
-        error = false; message = "Automatic switching resumed.";
+        if (!busy) Pad.ResumeSwitching();
         return Task.CompletedTask;
     }
-    private bool IsDemo => session?.Device.Id == "demo";
-    private bool CanWrite => !deviceLost && !HasLightingPreview && session is { Device.IsReadOnly: false, NeedsReload: false, Snapshot: not null } &&
-        (snapshot.Firmware == "2.3.0400" || session.FirmwareAcknowledged);
+
+    private Task PauseSwitching()
+    {
+        if (!busy) Pad.PauseSwitching();
+        return Task.CompletedTask;
+    }
+    private bool IsDemo => Pad.IsDemo;
+    private bool CanWrite => Pad.CanWrite;
     private string ConnectionLabel => session is null ? "Not connected" : IsDemo ? "Demo - no hardware" : session.Device.IsReadOnly ? "2.4G / read only" : "Connected / USB";
 
     private RenderFragment OfflineOverlay => @<div class="offline-card">
@@ -279,6 +271,7 @@
             <button disabled="@busy" @onclick="Scan">Scan for a pad</button>
             <button class="primary" disabled="@busy" @onclick="Demo">Try demo</button>
         </div>
+        @if (Pad.Preferences.ConnectAutomatically) { <p class="auto-connect-note">Plugged in by USB? It connects automatically.</p> }
     </div>;
 
     private LightPreview? PadLights => session is null ? null : LightPreview.FromSnapshot(snapshot);
@@ -296,14 +289,22 @@
         if (busy) return;
         busy = true; error = false; message = progress;
         StateHasChanged();
-        try { await action(); if (success is not null) message = success; }
+        try
+        {
+            using (lease = await Pad.AcquireAsync())
+            {
+                await action();
+                if (success is not null) message = success;
+            }
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
         {
             Logger.LogError(ex, "Keyboard operation failed: {Operation}", progress);
             message = $"{ex.Message} No writes will be retried automatically.";
             error = true;
         }
-        finally { busy = false; }
+        finally { lease = null; busy = false; }
+        await SyncFromPad();
     }
 
     private Task Scan() => Run("Looking for your Syntax pad...", async () =>
@@ -316,21 +317,10 @@
     private Task Connect() => Run("Reading the pad. No configuration is being changed...", async () =>
     {
         var device = devices.FirstOrDefault(d => d.Id == deviceId) ?? throw new InvalidOperationException("Scan and choose a device first.");
-        await Open(await Provider.OpenAsync(device));
+        await Pad.OpenAsync(lease!, await Provider.OpenAsync(device));
     }, "Settings loaded from your pad. Select a control to begin.");
 
-    private Task Demo() => Run("Preparing a local demo...", () => Open(new DemoTransport()), "Demo mode. Changes affect only this simulated pad.");
-
-    private async Task Open(IHidTransport transport)
-    {
-        var next = new KeyboardSession(transport, Backups, Library);
-        try { snapshot = await next.LoadAsync(); }
-        catch { await next.DisposeAsync(); throw; }
-        session = next;
-        session.KeysChanged += OnKeys;
-        selected = null; dirty = false; deviceLost = false;
-        if (libraryPanel is not null) await libraryPanel.RefreshAsync();
-    }
+    private Task Demo() => Run("Preparing a local demo...", () => Pad.OpenAsync(lease!, new DemoTransport()), "Demo mode. Changes affect only this simulated pad.");
 
     private void OnKeys(int[] indexes)
     {
@@ -339,10 +329,10 @@
             if (disposed) return;
             if (indexes.Contains(-1))
             {
-                pressToSelect = false; held.Clear(); deviceLost = true;
-                switchingPaused = switchSettings.Enabled;
-                switchPolicy.Reset();
-                message = "Keyboard disconnected or key-state stream failed. Disconnect, then scan to reconnect. Pending edits will not be replayed.";
+                pressToSelect = false; held.Clear();
+                message = Pad.Preferences.ConnectAutomatically
+                    ? $"Keyboard disconnected. Plug it back in by USB and it reconnects automatically.{(dirty ? " Cancel your unsaved edit first; it will not be replayed." : "")}"
+                    : "Keyboard disconnected or key-state stream failed. Disconnect, then scan to reconnect. Pending edits will not be replayed.";
                 error = true;
             }
             else
@@ -393,9 +383,10 @@
     private Task Reload() => Run("Reloading actual keyboard settings...", async () =>
     {
         if (session is null) return;
-        snapshot = await session.LoadAsync();
+        await Pad.ReloadAsync(lease!);
+        snapshot = session.Snapshot!;
         if (libraryPanel is not null) await libraryPanel.RefreshAsync();
-        held.Clear(); dirty = false; deviceLost = false;
+        held.Clear(); dirty = false;
         if (selected is not null) LoadEditor(selected);
     }, "Settings reloaded. No configuration was changed.");
 
@@ -497,27 +488,38 @@
     private Task CopyBackupPath() => Run("Copying backup path...", () => Clipboard.Default.SetTextAsync(session!.RecoveryPath!), "Backup path copied.");
     private Task Disconnect() => Run("Disconnecting...", async () =>
     {
-        if (session is not null) { session.KeysChanged -= OnKeys; await session.DisposeAsync(); }
-        session = null; selected = null; dirty = false; held.Clear(); snapshot = ActionCatalog.Factory(); pressToSelect = false;
-    }, "Disconnected. No edits will be replayed when you reconnect.");
+        await Pad.CloseAsync(lease!);
+        selected = null; dirty = false; held.Clear(); pressToSelect = false;
+    }, Pad.Preferences.ConnectAutomatically
+        ? "Disconnected. The pad won't reconnect automatically until you connect it again."
+        : "Disconnected. No edits will be replayed when you reconnect.");
 
     public async ValueTask DisposeAsync()
     {
         disposed = true;
-        await monitorCancellation.CancelAsync();
-        if (monitor is not null) await monitor;
-        monitorCancellation.Dispose();
+        Pad.Changed -= OnPadChanged;
+        Pad.KeysChanged -= OnKeys;
+        Pad.Notice -= OnNotice;
+        Pad.WindowVisibilityChanged -= OnWindowVisibilityChanged;
+        dirty = false;
+        Pad.WatchFocusedApp = false;
         lightingPreviewCountdownCancellation?.Cancel();
         if (lightingPreviewCountdown is not null) await lightingPreviewCountdown;
         lightingPreviewCountdownCancellation?.Dispose();
-        if (HasLightingPreview && session is not null)
+        // The connection outlives this view (the Mac window can close while the menu bar keeps switching), but a preview must not.
+        if (HasLightingPreview)
         {
-            try { await session.RestoreLightingPreviewAsync(); }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var closing = await Pad.AcquireAsync(timeout.Token);
+                if (session is { HasLightingPreview: true } current) await current.RestoreLightingPreviewAsync();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException or
+                System.ComponentModel.Win32Exception or OperationCanceledException)
             {
                 Logger.LogError(ex, "Could not restore temporary lighting while closing; use the local recovery backup if needed");
             }
         }
-        if (session is not null) { session.KeysChanged -= OnKeys; await session.DisposeAsync(); }
     }
 }

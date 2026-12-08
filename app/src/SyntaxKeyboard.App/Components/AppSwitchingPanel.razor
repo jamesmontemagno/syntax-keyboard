@@ -1,4 +1,8 @@
 @using SyntaxKeyboard.Core
+@using Microsoft.Extensions.Logging
+@inject IRunningApplicationSource RunningApps
+@inject ILoginItemService LoginItems
+@inject ILogger<AppSwitchingPanel> Logger
 
 <section class="library-panel switching-panel" aria-label="Automatic app switching">
     <div class="library-title">
@@ -8,27 +12,93 @@
     </div>
     <div class="switching-settings">
         <label class="check"><input type="checkbox" @bind="enabled" disabled="@(Busy || !Ready)" /> Automatically switch onboard slots</label>
-        <p class="hint">Off by default. Saving with this enabled authorizes slot-switch writes while connected by cable. Keep this app running; closing it stops switching. There is no tray or launch-at-login service.</p>
-        <p role="status">@Status</p>
-        @if (Paused && Settings.Enabled)
-        {
-            <button disabled="@(Busy || !Ready)" @onclick="Resume">Resume automatic switching</button>
-        }
+        <p class="hint">Off by default. Saving with this enabled authorizes slot-switch writes while connected by cable.
+            @(Preferences.KeepRunningInBackground
+                ? $"While it's on, closing the window keeps Syntax Keyboard running in the {Place} so rules keep working."
+                : "Closing the window quits the app and stops switching.")</p>
+        <div class="switching-state" role="status">
+            <span class="status-dot @(Settings.Enabled && !Paused && Ready ? "online" : Paused && Settings.Enabled ? "paused" : "")" aria-hidden="true"></span>
+            <span>@Status</span>
+            @if (Paused && Settings.Enabled)
+            {
+                <button disabled="@(Busy || !Ready)" @onclick="Resume">Resume</button>
+            }
+            else if (Settings.Enabled && Ready)
+            {
+                <button class="ghost" disabled="@Busy" @onclick="Pause">Pause</button>
+            }
+        </div>
         <div class="switching-rules">
-            <div class="rule-row rule-heading"><span>Focused app @(OperatingSystem.IsMacCatalyst() ? "(bundle ID)" : "(process name)")</span><span>Onboard slot</span><span></span></div>
+            <div class="rule-row rule-heading"><span>App</span><span>Onboard slot</span><span></span></div>
             @foreach (var rule in rules)
             {
+                var name = DisplayName(rule.Application, rule.Name);
                 <div class="rule-row" @key="rule">
-                    <input aria-label="App identity" maxlength="200" placeholder="@(OperatingSystem.IsMacCatalyst() ? "com.microsoft.VSCode" : "Code.exe")" @bind="rule.Application" @bind:event="oninput" disabled="@(Busy || !Ready)" />
-                    <select aria-label="@($"Slot for {rule.Application}")" @bind="rule.Slot" disabled="@(Busy || !Ready)"><option value="0">Slot 1</option><option value="1">Slot 2</option></select>
-                    <button aria-label="@($"Remove rule for {rule.Application}")" disabled="@(Busy || !Ready)" @onclick="() => rules.Remove(rule)">Remove</button>
+                    <div class="rule-app">
+                        @AppMark(name, IconFor(rule.Application))
+                        <div><strong>@name</strong><code>@rule.Application</code></div>
+                    </div>
+                    <select aria-label="@($"Slot for {name}")" @bind="rule.Slot" disabled="@(Busy || !Ready)"><option value="0">Slot 1</option><option value="1">Slot 2</option></select>
+                    <button aria-label="@($"Remove rule for {name}")" disabled="@(Busy || !Ready)" @onclick="() => rules.Remove(rule)">Remove</button>
                 </div>
             }
-            <button disabled="@(Busy || !Ready)" @onclick="AddRule">Add app rule</button>
-            @if (LastApplication is { Length: > 0 })
+            @if (rules.Count == 0)
             {
-                <p class="hint">Last focused app: <strong>@LastApplication</strong></p>
-                <button disabled="@(Busy || !Ready)" @onclick="AddLastApplication">Add last focused app</button>
+                <p class="hint rules-empty">No app rules yet. Add the apps you use most, then choose which onboard slot each one gets.</p>
+            }
+            <div class="rule-actions">
+                <button aria-expanded="@pickerOpen.ToString().ToLowerInvariant()" aria-controls="app-picker" disabled="@(Busy || !Ready)" @onclick="TogglePicker">@(pickerOpen ? "Close app list" : "Add app")</button>
+                @if (LastApplication is { Length: > 0 } last && !HasRule(last))
+                {
+                    <button class="ghost" disabled="@(Busy || !Ready)" @onclick="AddLastApplication">Add last focused: @DisplayName(last, null)</button>
+                }
+            </div>
+            @if (pickerOpen)
+            {
+                <div class="app-picker" id="app-picker" role="region" aria-label="Choose an app">
+                    <div class="picker-bar">
+                        <input type="search" aria-label="Search apps" placeholder="Search apps" @bind="query" @bind:event="oninput" @ref="searchBox" />
+                        <button class="ghost" disabled="@loading" @onclick="LoadRunning">@(loading ? "Refreshing..." : "Refresh")</button>
+                    </div>
+                    <div class="picker-lists">
+                        <h3>Running now</h3>
+                        @if (runningError is not null)
+                        {
+                            <p class="library-error" role="alert">@runningError</p>
+                        }
+                        else if (loading && running.Count == 0)
+                        {
+                            <p class="hint">Looking for open apps...</p>
+                        }
+                        else if (!Filter(running).Any())
+                        {
+                            <p class="hint">@(string.IsNullOrWhiteSpace(query) ? "No other apps with open windows." : "No running apps match.")</p>
+                        }
+                        <ul>
+                            @foreach (var app in Filter(running))
+                            {
+                                @PickerItem(app)
+                            }
+                        </ul>
+                        @if (Filter(Suggested).Any())
+                        {
+                            <h3>Suggested</h3>
+                            <ul>
+                                @foreach (var app in Filter(Suggested))
+                                {
+                                    @PickerItem(app)
+                                }
+                            </ul>
+                        }
+                    </div>
+                    <form class="picker-manual" @onsubmit="AddManual">
+                        <label for="manual-app">Not listed? Enter the @(Mac ? "bundle ID" : "process name")</label>
+                        <div>
+                            <input id="manual-app" maxlength="200" placeholder="@(Mac ? "com.microsoft.VSCode" : "Code.exe")" @bind="manual" @bind:event="oninput" />
+                            <button type="submit" disabled="@string.IsNullOrWhiteSpace(manual)">Add</button>
+                        </div>
+                    </form>
+                </div>
             }
             <div class="rule-row fallback-rule">
                 <div><strong>General</strong><p class="hint">Any recognized app without a matching rule</p></div>
@@ -36,12 +106,51 @@
             </div>
         </div>
         <p class="hint">Switches after the same app stays focused for one second. Paused while editing, busy, disconnected, read-only or viewing this configurator. Unknown/system windows do not trigger General. A switch failure pauses automation until you explicitly resume.</p>
-        @if (OperatingSystem.IsMacCatalyst())
+        @if (Mac)
         {
-            <p class="hint">Mac app detection and hardware switching still require validation on a real Mac. An unavailable native API pauses automation with an error.</p>
+            <p class="hint">Mac app detection, the menu bar item and hardware switching still require validation on a real Mac. An unavailable native API pauses automation with an error.</p>
         }
         @if (validationError is not null) { <p class="library-error" role="alert">@validationError</p> }
         <button class="primary" disabled="@(Busy || !Ready)" @onclick="Save">Save switching rules</button>
+    </div>
+</section>
+
+<section class="library-panel background-panel" aria-label="Tray and startup">
+    <div class="library-title">
+        <h2>@(Mac ? "Menu bar & startup" : "Tray & startup")</h2>
+        <p>Keep your rules working without the window open. These settings apply right away.</p>
+    </div>
+    <div class="preference-list">
+        <div class="preference">
+            <input type="checkbox" id="pref-background" aria-describedby="pref-background-help" disabled="@savingPreference"
+                   @bind="keepInBackground" @bind:after="() => SavePreference(Preferences with { KeepRunningInBackground = keepInBackground })" />
+            <div>
+                <label for="pref-background">Keep running in the @Place when the window is closed</label>
+                <small id="pref-background-help">Only while automatic switching is on. The @(Mac ? "menu bar item" : "tray icon") shows the active slot and lets you pause switching, pick a slot, open the window or quit.</small>
+            </div>
+        </div>
+        <div class="preference">
+            <input type="checkbox" id="pref-login" aria-describedby="pref-login-help" disabled="@(savingLogin || loginState is LoginItemState.Unavailable or LoginItemState.OffByUser)"
+                   @bind="launchAtLogin" @bind:after="SetLaunchAtLogin" />
+            <div>
+                <label for="pref-login">Launch at login</label>
+                <small id="pref-login-help">@(Mac ? "Opens Syntax Keyboard when you log in." : $"Starts in the {Place} when automatic switching is on; otherwise the window opens.")
+                    @if (LoginNote is { } note) { <span class="preference-note">@note</span> }</small>
+                @if (loginState is LoginItemState.OffByUser or LoginItemState.NeedsApproval)
+                {
+                    <button type="button" class="ghost" @onclick="OpenLoginSettings">Open @(Mac ? "Login Items" : "Startup apps") settings</button>
+                }
+                @if (loginError is not null) { <p class="library-error" role="alert">@loginError</p> }
+            </div>
+        </div>
+        <div class="preference">
+            <input type="checkbox" id="pref-connect" aria-describedby="pref-connect-help" disabled="@savingPreference"
+                   @bind="connectAutomatically" @bind:after="() => SavePreference(Preferences with { ConnectAutomatically = connectAutomatically })" />
+            <div>
+                <label for="pref-connect">Connect automatically over USB</label>
+                <small id="pref-connect-help">Connects when the pad is plugged in by cable and reconnects after it's unplugged. Disconnecting by hand pauses this until you connect again. The 2.4G receiver is read-only and never connects automatically.</small>
+            </div>
+        </div>
     </div>
 </section>
 
@@ -52,30 +161,206 @@
     [Parameter] public bool Paused { get; set; }
     [Parameter] public string Status { get; set; } = "";
     [Parameter] public string? LastApplication { get; set; }
+    [Parameter] public AppPreferences Preferences { get; set; } = new();
     [Parameter] public EventCallback<AppSwitchSettings> SaveSettings { get; set; }
+    [Parameter] public EventCallback<AppPreferences> SavePreferences { get; set; }
     [Parameter] public EventCallback Resume { get; set; }
+    [Parameter] public EventCallback Pause { get; set; }
+    private static bool Mac => OperatingSystem.IsMacCatalyst();
+    private static string Place => PadController.BackgroundPlace;
     private AppSwitchSettings? previous;
     private bool enabled;
     private byte fallback;
     private readonly List<RuleDraft> rules = [];
     private string? validationError;
+    private bool pickerOpen, loading, savingPreference, savingLogin;
+    private string query = "", manual = "";
+    private string? runningError;
+    private IReadOnlyList<RunningApplication> running = [];
+    private readonly Dictionary<string, string> icons = new(StringComparer.OrdinalIgnoreCase);
+    private ElementReference searchBox;
+    private bool focusSearch;
+    private LoginItemState loginState = LoginItemState.Unavailable;
+    private string? loginError;
+    private bool keepInBackground, launchAtLogin, connectAutomatically;
 
+    private IEnumerable<RunningApplication> Suggested =>
+        KnownApplications.Suggestions(Mac).Where(s => !running.Any(r => AppSwitchSettings.SameApplication(r.Identity, s.Identity)));
+
+    private string? LoginNote => loginState switch
+    {
+        LoginItemState.Unavailable => "Not available in this build.",
+        LoginItemState.OffByUser => Mac ? "Turned off in System Settings. Turn it back on there." : "Turned off in Windows Settings > Apps > Startup. Turn it back on there.",
+        LoginItemState.NeedsApproval => "Waiting for approval in System Settings > General > Login Items.",
+        _ => null
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { loginState = await LoginItems.GetStateAsync(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
+        {
+            Logger.LogError(ex, "Reading the launch-at-login state failed");
+            loginState = LoginItemState.Unavailable;
+        }
+        launchAtLogin = loginState is LoginItemState.On or LoginItemState.NeedsApproval;
+    }
+
+    // Checkboxes mirror the saved values after every parent render, so a failed save unticks them again.
     protected override void OnParametersSet()
     {
+        keepInBackground = Preferences.KeepRunningInBackground;
+        connectAutomatically = Preferences.ConnectAutomatically;
         if (ReferenceEquals(previous, Settings)) return;
         previous = Settings;
         enabled = Settings.Enabled;
         fallback = Settings.FallbackSlot;
         rules.Clear();
-        rules.AddRange(Settings.Rules.Select(r => new RuleDraft { Application = r.Application, Slot = r.Slot }));
+        rules.AddRange(Settings.Rules.Select(r => new RuleDraft { Application = r.Application, Slot = r.Slot, Name = r.Name }));
     }
 
-    private void AddRule() => rules.Add(new());
-    private void AddLastApplication() => rules.Add(new() { Application = LastApplication! });
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusSearch) return;
+        focusSearch = false;
+        await searchBox.FocusAsync();
+    }
+
+    private RenderFragment AppMark(string name, string? icon) =>
+        @<span class="app-mark @(icon is null ? "monogram" : "")" style="@(icon is null ? $"--hue: {Hue(name)}" : null)" aria-hidden="true">@if (icon is not null)
+            {
+                <img src="@icon" alt="" />
+            }
+            else
+            {
+                @Monogram(name)
+            }</span>;
+
+    private RenderFragment PickerItem(RunningApplication app)
+    {
+        var added = HasRule(app.Identity);
+        return @<li @key="app.Identity">
+            @AppMark(app.Name, app.Icon)
+            <div><strong>@app.Name</strong><code>@app.Identity</code></div>
+            <button class="@(added ? "ghost" : "")" disabled="@(added || Busy)" aria-label="@(added ? $"{app.Name} already has a rule" : $"Add {app.Name}")" @onclick="() => AddApp(app)">@(added ? "Added" : "Add")</button>
+        </li>;
+    }
+
+    private static string Monogram(string name) =>
+        name.FirstOrDefault(char.IsLetterOrDigit) is var c && c != default ? char.ToUpperInvariant(c).ToString() : "?";
+
+    // Stable across launches; string hash codes are randomized per process.
+    private static int Hue(string name)
+    {
+        var hash = 17u;
+        foreach (var c in name.ToUpperInvariant()) hash = unchecked(hash * 31 + c);
+        return (int)(hash % 360);
+    }
+
+    private static string DisplayName(string identity, string? name) =>
+        name ?? KnownApplications.NameOf(identity, Mac) ?? AppSwitchSettings.Normalize(identity);
+
+    private string? IconFor(string identity) => icons.GetValueOrDefault(AppSwitchSettings.Normalize(identity));
+
+    private bool HasRule(string identity) => rules.Any(r => AppSwitchSettings.SameApplication(r.Application, identity));
+
+    private IEnumerable<RunningApplication> Filter(IEnumerable<RunningApplication> apps) => string.IsNullOrWhiteSpace(query) ? apps
+        : apps.Where(a => a.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) || a.Identity.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private async Task TogglePicker()
+    {
+        pickerOpen = !pickerOpen;
+        if (!pickerOpen) return;
+        query = ""; manual = "";
+        focusSearch = true;
+        await LoadRunning();
+    }
+
+    private async Task LoadRunning()
+    {
+        loading = true; runningError = null;
+        try
+        {
+            running = (await RunningApps.GetRunningAsync())
+                .DistinctBy(a => AppSwitchSettings.Normalize(a.Identity), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            foreach (var app in running.Where(a => a.Icon is not null)) icons[AppSwitchSettings.Normalize(app.Identity)] = app.Icon!;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or NotSupportedException or EntryPointNotFoundException or DllNotFoundException)
+        {
+            Logger.LogError(ex, "Listing running apps failed");
+            runningError = $"Couldn't list running apps: {ex.Message} Use a suggestion or enter the app below.";
+        }
+        finally { loading = false; }
+    }
+
+    // New rules default to the slot General doesn't use; a rule pointing at the fallback slot changes nothing.
+    private void AddApp(RunningApplication app)
+    {
+        if (HasRule(app.Identity)) return;
+        rules.Add(new() { Application = app.Identity, Name = app.Name == AppSwitchSettings.Normalize(app.Identity) ? null : app.Name, Slot = (byte)(1 - fallback) });
+        validationError = null;
+    }
+
+    private void AddLastApplication() => AddApp(new(LastApplication!, DisplayName(LastApplication!, null)));
+
+    private void AddManual()
+    {
+        var identity = manual.Trim();
+        if (identity.Length == 0) return;
+        if (HasRule(identity)) { validationError = $"{identity} already has a rule."; return; }
+        rules.Add(new() { Application = identity, Slot = (byte)(1 - fallback) });
+        manual = "";
+        validationError = null;
+    }
+
+    // Yield first so the toggled state renders once; the final render then always differs if the change is refused.
+    private async Task SavePreference(AppPreferences preferences)
+    {
+        savingPreference = true;
+        await Task.Yield();
+        try { await SavePreferences.InvokeAsync(preferences); }
+        finally
+        {
+            savingPreference = false;
+            keepInBackground = Preferences.KeepRunningInBackground;
+            connectAutomatically = Preferences.ConnectAutomatically;
+        }
+    }
+
+    private async Task SetLaunchAtLogin()
+    {
+        savingLogin = true; loginError = null;
+        await Task.Yield();
+        try { loginState = await LoginItems.SetEnabledAsync(launchAtLogin); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException or System.Security.SecurityException)
+        {
+            Logger.LogError(ex, "Changing launch at login failed");
+            loginError = $"Couldn't change launch at login: {ex.Message}";
+        }
+        finally
+        {
+            savingLogin = false;
+            launchAtLogin = loginState is LoginItemState.On or LoginItemState.NeedsApproval;
+        }
+    }
+
+    private void OpenLoginSettings()
+    {
+        try { LoginItems.OpenSystemSettings(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Opening login item settings failed");
+            loginError = $"Couldn't open settings: {ex.Message}";
+        }
+    }
+
     private async Task Save()
     {
         validationError = null;
-        var settings = new AppSwitchSettings(enabled, fallback, rules.Select(r => new AppSlotRule(r.Application.Trim(), r.Slot)).ToArray());
+        var settings = new AppSwitchSettings(enabled, fallback,
+            rules.Select(r => new AppSlotRule(r.Application.Trim(), r.Slot, r.Name)).ToArray());
         try { settings.Validate(); }
         catch (InvalidDataException ex) { validationError = ex.Message; return; }
         await SaveSettings.InvokeAsync(settings);
@@ -84,6 +369,7 @@
     private sealed class RuleDraft
     {
         public string Application { get; set; } = "";
+        public string? Name { get; set; }
         public byte Slot { get; set; }
     }
 }

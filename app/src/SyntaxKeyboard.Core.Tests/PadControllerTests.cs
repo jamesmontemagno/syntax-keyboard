@@ -1,0 +1,153 @@
+using SyntaxKeyboard.Core;
+
+namespace SyntaxKeyboard.Core.Tests;
+
+public sealed class PadControllerTests : IDisposable
+{
+    private readonly string folder = Path.Combine(Path.GetTempPath(), $"syntax-pad-{Guid.NewGuid():N}");
+    private readonly FakeProvider provider = new();
+    private readonly FakeForeground foreground = new();
+    private readonly ManualTime time = new();
+
+    [Fact]
+    public async Task ConnectsAutomaticallyOverUsbOnlyAndReconnectsAfterUnplug()
+    {
+        await using var pad = await CreateAsync();
+        provider.Devices.Add(Receiver);
+        await pad.TickAsync();
+        Assert.Null(pad.Session);
+        Assert.Empty(provider.Opened);
+
+        provider.Devices.Add(Usb);
+        time.Advance(TimeSpan.FromSeconds(3));
+        await pad.TickAsync();
+        Assert.Equal(0x4100, pad.Session!.Device.ProductId);
+        Assert.True(pad.CanWrite);
+
+        provider.Opened[^1].Press(-1);
+        Assert.True(pad.DeviceLost);
+        Assert.False(pad.CanWrite);
+        await pad.TickAsync();
+        Assert.False(pad.DeviceLost);
+        Assert.True(pad.CanWrite);
+        Assert.Equal(2, provider.Opened.Count);
+    }
+
+    [Fact]
+    public async Task UserDisconnectSuppressesAutoConnectUntilPreferenceIsTurnedBackOn()
+    {
+        await using var pad = await CreateAsync();
+        provider.Devices.Add(Usb);
+        await pad.TickAsync();
+        using (var lease = await pad.AcquireAsync()) await pad.CloseAsync(lease);
+        time.Advance(TimeSpan.FromSeconds(10));
+        await pad.TickAsync();
+        Assert.Null(pad.Session);
+
+        await pad.SavePreferencesAsync(new(ConnectAutomatically: false));
+        await pad.SavePreferencesAsync(new(KeepRunningInBackground: false, ConnectAutomatically: true));
+        await pad.TickAsync();
+        Assert.NotNull(pad.Session);
+        Assert.Equal(new AppPreferences(false, true), await new AppPreferencesStore(Path.Combine(folder, "Preferences.json")).ReadAsync());
+    }
+
+    [Fact]
+    public async Task RulesWaitForDraftsAndATraySlotPickPausesAutomation()
+    {
+        await new AppSwitchStore(Path.Combine(folder, "AppSwitching.json")).SaveAsync(new(true, 0, [new("Code.exe", 1, "VS Code")]));
+        await using var pad = await CreateAsync();
+        Assert.True(pad.KeepsRunningInBackground);
+        provider.Devices.Add(Usb);
+        foreground.Current = new("Code.exe");
+        await pad.TickAsync();
+        time.Advance(TimeSpan.FromSeconds(1));
+        await pad.TickAsync();
+        Assert.Equal((byte)1, pad.ActiveSlot);
+        Assert.Equal("Code.exe", pad.LastApplication);
+
+        foreground.Current = new("notepad.exe");
+        pad.HasDraft = true;
+        await TickForAsync(3);
+        Assert.Equal((byte)1, pad.ActiveSlot);
+        Assert.False(await pad.SwitchSlotAsync(0));
+        pad.HasDraft = false;
+        await TickForAsync(2);
+        Assert.Equal((byte)0, pad.ActiveSlot);
+
+        Assert.True(await pad.SwitchSlotAsync(1));
+        Assert.Equal(SwitchingPause.User, pad.Pause);
+        await TickForAsync(3);
+        Assert.Equal((byte)1, pad.ActiveSlot);
+
+        Assert.True(pad.ResumeSwitching());
+        await TickForAsync(2);
+        Assert.Equal((byte)0, pad.ActiveSlot);
+
+        async Task TickForAsync(int seconds)
+        {
+            for (var i = 0; i < seconds; i++)
+            {
+                await pad.TickAsync();
+                time.Advance(TimeSpan.FromSeconds(1));
+            }
+            await pad.TickAsync();
+        }
+    }
+
+    [Fact]
+    public async Task RuleNamesAreOptionalAndValidated()
+    {
+        var path = Path.Combine(folder, "AppSwitching.json");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(path, """{"Enabled":true,"FallbackSlot":0,"Rules":[{"Application":"Code.exe","Slot":1}],"Version":1}""");
+        var settings = await new AppSwitchStore(path).ReadAsync();
+        Assert.Null(Assert.Single(settings.Rules).Name);
+        Assert.Throws<InvalidDataException>(() => new AppSwitchSettings(true, 0, [new("Code.exe", 1, "VS\nCode")]).Validate());
+        Assert.Equal("Visual Studio Code", KnownApplications.NameOf("code", mac: false));
+        Assert.Equal("Visual Studio Code", KnownApplications.NameOf("com.microsoft.VSCode", mac: true));
+    }
+
+    private async Task<PadController> CreateAsync()
+    {
+        var pad = new PadController(provider, new MemoryBackups(), new ProfileLibrary(Path.Combine(folder, "Profiles")),
+            new AppSwitchStore(Path.Combine(folder, "AppSwitching.json")), new AppPreferencesStore(Path.Combine(folder, "Preferences.json")),
+            foreground, timeProvider: time);
+        await pad.InitializeAsync();
+        return pad;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    }
+
+    private static readonly HidDeviceInfo Usb = new("usb", "Syntax pad", 0xb6a4, 0x4100);
+    private static readonly HidDeviceInfo Receiver = new("receiver", "Syntax receiver", 0xb6a4, 0x4101);
+
+    private sealed class FakeProvider : IHidProvider
+    {
+        public List<HidDeviceInfo> Devices { get; } = [];
+        public List<DemoTransport> Opened { get; } = [];
+        public Task<IReadOnlyList<HidDeviceInfo>> DiscoverAsync() => Task.FromResult<IReadOnlyList<HidDeviceInfo>>(Devices.ToArray());
+
+        public Task<IHidTransport> OpenAsync(HidDeviceInfo device)
+        {
+            var transport = new DemoTransport(device.IsReadOnly);
+            Opened.Add(transport);
+            return Task.FromResult<IHidTransport>(transport);
+        }
+    }
+
+    private sealed class FakeForeground : IForegroundApplicationSource
+    {
+        public ForegroundApplication? Current { get; set; }
+        public ForegroundApplication? GetCurrent() => Current;
+    }
+
+    private sealed class ManualTime : TimeProvider
+    {
+        private DateTimeOffset now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan by) => now += by;
+    }
+}

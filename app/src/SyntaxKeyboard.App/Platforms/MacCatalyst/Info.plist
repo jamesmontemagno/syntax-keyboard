@@ -25,8 +25,9 @@
     </array>
     <key>UIApplicationSceneManifest</key>
     <dict>
+        <!-- Closing the window keeps the app in the menu bar while automatic switching is on; a single-scene app would quit. -->
         <key>UIApplicationSupportsMultipleScenes</key>
-        <false/>
+        <true/>
         <key>UISceneConfigurations</key>
         <dict>
             <key>UIWindowSceneSessionRoleApplication</key>

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace SyntaxKeyboard.Core;
 
-public sealed record AppSlotRule(string Application, byte Slot);
+public sealed record AppSlotRule(string Application, byte Slot, string? Name = null);
 
 public sealed record AppSwitchSettings(bool Enabled, byte FallbackSlot, AppSlotRule[] Rules, int Version = 1)
 {
@@ -13,7 +13,8 @@ public sealed record AppSwitchSettings(bool Enabled, byte FallbackSlot, AppSlotR
         if (Version != 1 || FallbackSlot > 1 || Rules is null ||
             Rules.Any(r => r is null || string.IsNullOrWhiteSpace(r.Application) || string.IsNullOrWhiteSpace(Normalize(r.Application)) ||
                 r.Application.Any(char.IsControl) || r.Application.Length > 200 ||
-                r.Application.IndexOfAny(['\\', '/', '*', '?']) >= 0 || r.Slot > 1) ||
+                r.Application.IndexOfAny(['\\', '/', '*', '?']) >= 0 || r.Slot > 1 ||
+                r.Name is { } name && (name.Length > 100 || name.Any(char.IsControl))) ||
             Rules.Select(r => Normalize(r.Application)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Rules.Length)
             throw new InvalidDataException("Use unique app process names or bundle IDs and onboard slot 1 or 2.");
     }
@@ -24,9 +25,11 @@ public sealed record AppSwitchSettings(bool Enabled, byte FallbackSlot, AppSlotR
         return value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? value[..^4] : value;
     }
 
+    public static bool SameApplication(string a, string b) =>
+        string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
+
     public byte Resolve(string application) =>
-        Rules.FirstOrDefault(r => string.Equals(Normalize(r.Application), Normalize(application),
-            StringComparison.OrdinalIgnoreCase))?.Slot ?? FallbackSlot;
+        Rules.FirstOrDefault(r => SameApplication(r.Application, application))?.Slot ?? FallbackSlot;
 }
 
 public sealed class AppSwitchStore(string path)
@@ -47,17 +50,10 @@ public sealed class AppSwitchStore(string path)
         }
     }
 
-    public async Task SaveAsync(AppSwitchSettings settings)
+    public Task SaveAsync(AppSwitchSettings settings)
     {
         settings.Validate();
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var partial = path + $".{Guid.NewGuid():N}.partial";
-        try
-        {
-            await File.WriteAllTextAsync(partial, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(partial, path, overwrite: true);
-        }
-        finally { if (File.Exists(partial)) File.Delete(partial); }
+        return JsonFile.WriteAsync(path, settings);
     }
 }
 

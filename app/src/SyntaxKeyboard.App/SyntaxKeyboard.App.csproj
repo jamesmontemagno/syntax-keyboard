@@ -44,6 +44,16 @@
         <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
     </PropertyGroup>
 
+    <!-- Platforms/Windows/Program.cs keeps a single instance, so it replaces the XAML-generated Main. -->
+    <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+        <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+        <!-- Regenerate with tools/generate-tray-icons.py. -->
+        <EmbeddedResource Include="Platforms\Windows\Tray\*.ico" LogicalName="tray.%(Filename)%(Extension)" />
+    </ItemGroup>
+
     <ItemGroup>
         <!-- App Icon -->
         <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#181818" />

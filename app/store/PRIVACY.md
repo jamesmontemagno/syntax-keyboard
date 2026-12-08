@@ -14,7 +14,14 @@ macro data already stored on your keyboard. Treat exported backups as private.
 When you enable automatic app switching, the app checks the foreground
 application's process name on Windows or bundle identifier on macOS. It does not
 read window titles, document contents or typed text. It does not install a global
-keyboard hook. The app must remain open for switching to operate.
+keyboard hook. Switching operates while the app runs, including from the system
+tray or menu bar after you close the window if you keep that setting on.
+
+When you open the app list to add a rule, the app lists the apps currently running
+with a window (process name, display name and icon on Windows; bundle identifier,
+name and icon on macOS) so you can pick one. This list is shown only on your
+computer, is not saved, and is read again only when you open or refresh it. Only
+the rules you add are stored.
 
 The optional pad feedback feature reads vendor input reports from the connected
 macro pad to highlight its controls. This is distinct from recording input from
@@ -32,7 +39,8 @@ diagnostic information under their own policies.
 ## Your choices
 
 App switching is off by default. You can turn it off in App switching at any time.
-Closing the application stops foreground-app monitoring. Uninstalling may leave
+Quitting the application, including from the tray or menu bar, stops
+foreground-app monitoring. Launch at login is off unless you turn it on. Uninstalling may leave
 exported files and, depending on the platform, local app data. Delete those local
 files using your operating system if you no longer want to retain them.
 
