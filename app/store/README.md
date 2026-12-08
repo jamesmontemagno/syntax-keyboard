@@ -284,6 +284,21 @@ Specifications:
 Microsoft recommends plain app screenshots without added logos/marketing text;
 the separate optional hero is **not** a screenshot.
 
+### Marketing images
+
+[assets/marketing](assets/marketing/) holds six branded slides per platform for
+the website, social posts and press: Windows at 3840x2160 and Mac at 2880x1800.
+Each one frames a demo-mode capture of the app's real Razor components in drawn
+Windows 11 or macOS window chrome on a Syntax-yellow background, with a headline
+and copy taken from the [listing](listing.en-US.json). See
+[provenance](assets/marketing/provenance.json).
+
+They are **not Store screenshots**: they add logos and marketing text, and the
+window chrome is drawn rather than captured. The Mac slides were rendered on
+Windows, so they don't show that the Mac app runs. Upload the native captures
+above to the Stores instead. These slides were composed outside this repo and
+nothing regenerates or checks them, so replace them by hand when the UI changes.
+
 ## Acceptance before production
 
 Windows: run the Windows App Certification Kit, install from Internal Testing on
