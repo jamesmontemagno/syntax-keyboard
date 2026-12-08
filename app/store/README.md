@@ -96,7 +96,8 @@ The Mac job discovers signing identities from the P12. The profile must match
 this app's bundle ID; a profile for My Fire will not work. Never commit
 credentials or paste their values into issues, logs, screenshots or chat.
 
-Repository variables:
+Repository variables (the five `MICROSOFT_STORE_*` values may instead be stored
+as secrets of the same name; a variable wins when both exist):
 
 | Variable | Required value |
 |---|---|
