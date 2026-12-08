@@ -6,7 +6,8 @@ using SyntaxKeyboard.Core;
 
 namespace SyntaxKeyboard.App.WinUI;
 
-// Keeps the app alive in the notification area while automatic switching runs without the window.
+// Keeps the app alive in the notification area while automatic switching runs without the window, or always when the
+// user turns on "always hide to the tray".
 internal static class WindowsShell
 {
     public static bool StartInBackground { get; set; }
@@ -26,6 +27,7 @@ internal static class WindowsShell
         pad = services.GetRequiredService<PadController>();
         log = services.GetRequiredService<ILoggerFactory>().CreateLogger("SyntaxKeyboard.Shell");
         created.AppWindow.Closing += OnClosing;
+        created.AppWindow.Changed += OnWindowChanged;
         pad.Notice += OnNotice;
         try { tray = new WindowsTrayIcon(pad, Open, Quit, log); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -37,7 +39,8 @@ internal static class WindowsShell
         else if (StartInBackground && tray is not null) Cloak(true);
     }
 
-    // Launched at login: stay in the tray if switching keeps running there, otherwise open normally.
+    // Launched at login: stay in the tray if the app hides there (switching in the background or "always hide"),
+    // otherwise open normally.
     public static async void Launched()
     {
         if (!StartInBackground || window is null || pad is null || tray is null) return;
@@ -45,7 +48,7 @@ internal static class WindowsShell
         Cloak(false);
         try { await pad.InitializeAsync(); }
         catch (Exception ex) { log.LogError(ex, "Loading settings at login failed"); }
-        if (!pad.KeepsRunningInBackground) Open();
+        if (!pad.HidesToTray) Open();
     }
 
     // Another launch was redirected here (Start menu, taskbar, second double-click): show the existing window.
@@ -58,7 +61,7 @@ internal static class WindowsShell
 
     private static void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (!quitting && tray is not null && pad is { KeepsRunningInBackground: true })
+        if (!quitting && tray is not null && pad is { HidesToTray: true })
         {
             args.Cancel = true;
             Hide(announce: true);
@@ -66,6 +69,18 @@ internal static class WindowsShell
         }
         quitting = true;
         Shutdown();
+    }
+
+    // "Always hide to the tray": minimizing hides the window too, so it leaves the taskbar.
+    private static void OnWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (quitting || tray is null || pad is not { Preferences.AlwaysHideToTray: true, WindowVisible: true }) return;
+        if (sender.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized }) return;
+        dispatcher?.TryEnqueue(() =>
+        {
+            if (!quitting && pad is { WindowVisible: true } && sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
+                Hide(announce: true);
+        });
     }
 
     private static void Hide(bool announce)
@@ -76,7 +91,9 @@ internal static class WindowsShell
         if (announce && !toldAboutTray)
         {
             toldAboutTray = true;
-            tray?.ShowBalloon("Syntax Keyboard is still running", "Automatic switching keeps working. Use the tray icon to open the app or quit.", warning: false);
+            tray?.ShowBalloon("Syntax Keyboard is still running", pad.KeepsRunningInBackground
+                ? "Automatic switching keeps working. Use the tray icon to open the app or quit."
+                : "Use the tray icon to open the app or quit.", warning: false);
         }
     }
 

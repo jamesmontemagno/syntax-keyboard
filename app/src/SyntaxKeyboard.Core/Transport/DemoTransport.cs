@@ -6,6 +6,7 @@ public sealed class DemoTransport : IHidTransport
 {
     private readonly Dictionary<(byte Profile, byte Command, byte Arg), byte[]> memory = new();
     private byte active;
+    private int[] held = [];
     private byte[] reply = new byte[40];
     public HidDeviceInfo Device { get; }
     public event Action<int[]>? KeysChanged;
@@ -65,6 +66,15 @@ public sealed class DemoTransport : IHidTransport
     }
 
     public Task<byte[]> GetFeatureAsync(CancellationToken ct) { ct.ThrowIfCancellationRequested(); return Task.FromResult(reply.ToArray()); }
-    public void Press(params int[] indexes) => KeysChanged?.Invoke(indexes);
+
+    // Raises the matrix stream like the pad. Pressing a key mapped to a profile action switches profiles, as the firmware does.
+    public void Press(params int[] indexes)
+    {
+        foreach (var index in indexes.Where(i => i is >= 0 and < 80 && !held.Contains(i)))
+            if (ActionCatalog.ProfileAfter(memory[(active, 4, 0)].AsSpan(index * 4, 4), active) is { } next) active = next;
+        held = indexes.Contains(-1) ? [] : indexes;
+        KeysChanged?.Invoke(indexes);
+    }
+
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

@@ -51,7 +51,7 @@ internal sealed class MacStatusItem : IDisposable
     public void Update()
     {
         if (item == 0) return;
-        var visible = pad.KeepsRunningInBackground || !pad.WindowVisible;
+        var visible = pad.HidesToTray || !pad.WindowVisible;
         if (visible != shownVisible) ObjC.SendBool(item, ObjC.Sel("setVisible:"), (shownVisible = visible).Value);
         var button = ObjC.Send(item, ObjC.Sel("button"));
         var title = pad.Session is null ? " -" : $" {(pad.ActiveSlot ?? 0) + 1}{(pad.Pause == SwitchingPause.None ? "" : " paused")}";

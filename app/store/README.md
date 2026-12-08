@@ -285,9 +285,9 @@ the separate optional hero is **not** a screenshot.
 Windows: run the Windows App Certification Kit, install from Internal Testing on
 x64 and ARM64, launch WebView2, inspect permissions, read the cable/receiver, and
 exercise disconnect/recovery and app-switching pause/resume. Also check the tray
-(close to tray, menu actions, Quit), launch at login through the package's
-StartupTask (enable, sign out and in, then disable in Settings > Apps > Startup)
-and automatic USB reconnect. Local packaging
+(close to tray, minimize to tray with "Always hide to the system tray", menu actions, Quit), launch at login through the package's
+StartupTask (enable, sign out and in, then disable in Settings > Apps > Startup),
+following a slot change made with the knob press, and automatic USB reconnect. Local packaging
 currently reports four PRI263 warnings for MAUI's translated controls resource
 DLLs; packaging succeeds, but do not assume Store certification accepts them.
 Check resource loading and WACK results before approving production.
@@ -296,7 +296,7 @@ Mac: neither a Windows build nor the preview host establishes Mac support. Test
 the consistently Store-signed sandboxed app on Intel and Apple Silicon. Verify
 vendor HID discovery, reads/backups, report-5 input callbacks, permission denial
 and recovery, unplug/reconnect, public foreground-app detection, the running-app
-picker, the menu bar item (close to menu bar, Dock reopen, Quit) and the
+picker, the menu bar item (close to menu bar, "Always keep running in the menu bar", Dock reopen, Quit) and the
 `SMAppService` login item under Sandbox. The existing USB entitlement is necessary but does not establish HID
 permission behavior or App Review eligibility. Have a person approve and observe
 any reversible physical write test separately. Do not add a privileged helper,

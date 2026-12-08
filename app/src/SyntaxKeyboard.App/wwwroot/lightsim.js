@@ -33,18 +33,20 @@ const W909LightSim = (() => {
   };
   PAD.keys.forEach((k) => { k.nx = k.x / PAD.w; k.ny = k.y / PAD.h; });
 
-  // rec = the 25-byte mode record [brightness 0-6, speed 0-7, direction, color mask, 7 x (R, G, B)]. Returns null for
-  // LED off (mode 9) and anything else that isn't an effect. No enabled colors means a rainbow (the factory
-  // Ambilight record has an empty palette and lights up on the pad), except Constant, which shows color 1.
+  // rec = the 25-byte mode record [speed 0-7, direction (1 = reverse), brightness 0-5 stored inverted (0 = brightest),
+  // color mask, 7 x (R, G, B)]. Returns null for LED off (mode 9) and anything else that isn't an effect. No enabled
+  // colors means a rainbow (the factory Ambilight record has an empty palette and lights up on the pad), except
+  // Constant, which shows color 1.
   function config(mode, rec) {
     if (!rec || rec.length < 25 || mode < 1 || mode > 8) return null;
     const colors = [];
     for (let i = 0; i < 7; i++) if (rec[3] & (1 << i)) colors.push([rec[4 + i * 3], rec[5 + i * 3], rec[6 + i * 3]]);
+    const level = 0.3 + (0.7 * (5 - Math.min(5, rec[2]))) / 5;
     if (mode === 1) {
       const first = colors[0] || [rec[4], rec[5], rec[6]]; // Constant shows the lowest enabled color
-      return { mode, level: 0.3 + (0.7 * Math.min(6, rec[0])) / 6, rate: 0, dir: 0, colors: [first] };
+      return { mode, level, rate: 0, dir: 0, colors: [first] };
     }
-    return { mode, level: 0.3 + (0.7 * Math.min(6, rec[0])) / 6, rate: 0.12 + Math.min(7, rec[1]) * 0.11, dir: rec[2] ? 1 : 0, colors };
+    return { mode, level, rate: 0.12 + Math.min(7, rec[0]) * 0.11, dir: rec[1] === 1 ? 1 : 0, colors };
   }
 
   const palette = (c, pos) => {

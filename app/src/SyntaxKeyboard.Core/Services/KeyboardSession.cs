@@ -61,6 +61,18 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
         return profile;
     }
 
+    /// <summary>Reads which onboard slot the pad is on now, without changing the snapshot.</summary>
+    public async Task<byte> ReadActiveProfileAsync(CancellationToken ct = default)
+    {
+        await gate.WaitAsync(ct);
+        try
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return await ProfileAsync(ct);
+        }
+        finally { gate.Release(); }
+    }
+
     private async Task<ProfileSnapshot> ReadSnapshotAsync(CancellationToken ct)
     {
         var active = await ProfileAsync(ct);
@@ -209,6 +221,7 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
     private async Task ApplyLayoutCoreAsync(SavedLayout layout, byte? profile, CancellationToken ct)
     {
         layout.Validate();
+        if (layout.Lighting is { } attached) layout = layout with { Lighting = attached.ForPad() };
         await gate.WaitAsync(ct);
         var mutationStarted = false;
         try
@@ -308,6 +321,7 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
     public async Task ApplyLightingAsync(LightingScene scene, CancellationToken ct = default)
     {
             scene.Validate();
+            scene = scene.ForPad();
             await gate.WaitAsync(ct);
             var mutationStarted = false;
             try
@@ -343,6 +357,7 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
     public async Task StartLightingPreviewAsync(LightingScene scene, CancellationToken ct = default)
     {
             scene.Validate();
+            scene = scene.ForPad();
             await gate.WaitAsync(ct);
             var mutationStarted = false;
             try
@@ -377,18 +392,23 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
             finally { gate.Release(); }
     }
 
+    // If the pad's own profile key moved it to the other slot during the preview, the previewed slot is restored and
+    // the pad is then put back on the slot that was picked, so the temporary lighting is never left saved.
     public async Task RestoreLightingPreviewAsync(CancellationToken ct = default)
     {
             await gate.WaitAsync(ct);
             var mutationStarted = false;
+            byte? returnTo = null;
             try
             {
                 GuardWrite(allowLightingPreview: true, allowReloadRequired: true);
                 var preview = lightingPreview ?? throw new InvalidOperationException("There is no temporary lighting preview to restore.");
-                if (await ProfileAsync(ct) != preview.Profile)
+                var picked = await ProfileAsync(ct);
+                if (picked != preview.Profile)
                 {
-                    NeedsReload = true;
-                    throw new IOException("The active onboard slot changed during the lighting preview. Reload before attempting another change.");
+                    returnTo = picked;
+                    mutationStarted = true;
+                    await SelectProfileAsync(preview.Profile, ct);
                 }
                 var fresh = await ReadSnapshotAsync(ct);
                 EnsureBaselineMatches(preview.Expected, fresh);
@@ -413,13 +433,31 @@ public sealed class KeyboardSession(IHidTransport transport, IBackupStore backup
                 if (preview.Mode < 9) Verify(preview.OriginalRecord, Snapshot.LightModes[preview.Mode - 1]);
                 VerifyOnlyTargetsChanged(fresh, Snapshot, [], [], preview.Mode < 9 ? [preview.Mode - 1] : [], preview.OriginalHeader);
                 lightingPreview = null;
+                if (returnTo is { } back)
+                {
+                    await SelectProfileAsync(back, ct);
+                    returnTo = null;
+                    Snapshot = await ReadSnapshotAsync(ct);
+                }
             }
             catch
             {
+                if (returnTo is { } back)
+                {
+                    try { await protocol.WriteAsync(2, 2, 0, [back], CancellationToken.None); }
+                    catch (Exception ex) when (ex is IOException or TimeoutException) { }
+                }
                 if (mutationStarted) NeedsReload = true;
                 throw;
             }
             finally { gate.Release(); }
+    }
+
+    private async Task SelectProfileAsync(byte profile, CancellationToken ct)
+    {
+        await protocol.WriteAsync(2, 2, 0, [profile], ct);
+        await Task.Delay(150, ct);
+        await EnsureProfileAsync(profile, ct);
     }
 
     private async Task WriteLightingAsync(LightingScene scene, ProfileSnapshot baseline, CancellationToken ct,

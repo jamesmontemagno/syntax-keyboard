@@ -40,10 +40,13 @@ public abstract class LightBoundComponent : ComponentBase, IAsyncDisposable
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
     }
 
+    protected virtual void OnReleased() { }
+
     public async ValueTask DisposeAsync()
     {
         if (released) return;
         released = true;
+        OnReleased();
         try { await Js.InvokeVoidAsync("syntaxLights.release", Host); }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { }
         GC.SuppressFinalize(this);

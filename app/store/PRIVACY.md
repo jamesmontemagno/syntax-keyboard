@@ -7,9 +7,9 @@ No account is required.
 ## What stays on your computer
 
 The app reads the connected pad's configuration to display and edit its settings.
-Saved profiles, lighting presets, app-switching rules and recovery backups are
+Saved profiles, lighting presets, custom keycaps, app-switching rules, preferences and recovery backups are
 stored in your operating system's per-user application data. Backups may contain
-macro data already stored on your keyboard. Treat exported backups as private.
+macro data already stored on your keyboard and your keycap labels. Treat exported backups as private.
 
 When you enable automatic app switching, the app checks the foreground
 application's process name on Windows or bundle identifier on macOS. It does not
@@ -40,7 +40,8 @@ diagnostic information under their own policies.
 
 App switching is off by default. You can turn it off in App switching at any time.
 Quitting the application, including from the tray or menu bar, stops
-foreground-app monitoring. Launch at login is off unless you turn it on. Uninstalling may leave
+foreground-app monitoring. If you turn on always hiding to the tray or menu bar, closing
+the window keeps the app running until you quit it there. Launch at login is off unless you turn it on. Uninstalling may leave
 exported files and, depending on the platform, local app data. Delete those local
 files using your operating system if you no longer want to retain them.
 

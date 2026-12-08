@@ -48,7 +48,7 @@
             else
             {
                 <div class="preview-heading">
-                    <div><h3>@selected.Name</h3><p>@LightingScene.Modes[selected.Mode] / @(selected.Mode == 9 ? "No lighting" : $"Brightness {brightness} of 6 · Speed {speed} of 7")</p></div>
+                    <div><h3>@selected.Name</h3><p>@LightingScene.Modes[selected.Mode] / @(selected.Mode == 9 ? "No lighting" : SettingsSummary)</p></div>
                     <span class="local-badge">@(selected.IsOriginal ? "Original" : savedScenes.Any(s => s.Id == selected.Id) ? "Saved preset" : "Gallery")</span>
                 </div>
                 <p>@selected.Description</p>
@@ -66,9 +66,20 @@
                             @foreach (var option in LightingScene.Modes) { <option value="@option.Key">@option.Key · @option.Value</option> }
                         </select>
                         <label for="light-brightness">Brightness <output>@brightness</output></label>
-                        <input id="light-brightness" type="range" min="0" max="6" step="1" @bind="brightness" @bind:event="oninput" />
-                        <label for="light-speed">Speed <output>@speed</output></label>
-                        <input id="light-speed" type="range" min="0" max="7" step="1" @bind="speed" @bind:event="oninput" />
+                        <input id="light-brightness" type="range" min="0" max="@LightingRecord.MaxBrightness" step="1" @bind="brightness" @bind:event="oninput" />
+                        @if (Animates)
+                        {
+                            <label for="light-speed">Speed <output>@speed</output></label>
+                            <input id="light-speed" type="range" min="0" max="@LightingRecord.MaxSpeed" step="1" @bind="speed" @bind:event="oninput" />
+                        }
+                        @if (HasDirection)
+                        {
+                            <label for="light-direction">Direction</label>
+                            <select id="light-direction" value="@(reverse ? "1" : "0")" @onchange="ChangeDirection">
+                                <option value="0">Forward</option>
+                                <option value="1">Reverse</option>
+                            </select>
+                        }
                         <h4>Seven-color firmware palette</h4>
                         <p class="hint">Enable colors supported by this effect, then choose their RGB values. Constant mode uses the selected color.</p>
                         <div class="palette-editor">
@@ -148,10 +159,16 @@
     private string presetName = "", targetProfile = "";
     private string? libraryError, notice;
     private byte mode = 1, brightness = 4, speed;
+    private bool reverse;
     private byte colorMask = 1;
     private string[] colors = Enumerable.Repeat("#FFC600", 7).ToArray();
     private bool confirmed;
     private int previousRefreshToken;
+    private bool Animates => mode is >= 2 and <= 8;
+    // The effects whose motion travels across the pad; the others ignore the direction byte.
+    private bool HasDirection => mode is 2 or 3 or 7 or 8;
+    private string SettingsSummary => (Animates ? $"Brightness {brightness} of 5 · Speed {speed} of 7" : $"Brightness {brightness} of 5") +
+        (HasDirection ? (reverse ? " · Reverse" : " · Forward") : "");
     private string CurrentLightingLabel
     {
         get
@@ -199,12 +216,13 @@
         confirmed = false;
         if (scene.Record is { Length: 25 } record)
         {
-            brightness = record[0]; speed = record[1]; colorMask = record[3];
+            brightness = LightingRecord.Brightness(record); speed = LightingRecord.Speed(record);
+            reverse = LightingRecord.Reverse(record); colorMask = record[LightingRecord.ColorMaskByte];
             colors = scene.GetColors();
         }
         else
         {
-            brightness = 0; speed = 0; colorMask = 0;
+            brightness = 0; speed = 0; reverse = false; colorMask = 0;
         }
     }
 
@@ -220,12 +238,15 @@
         }
         var template = LightingGallery.All.Single(s => s.Mode == next);
         mode = next;
-        brightness = template.Record![0];
-        speed = template.Record[1];
-        colorMask = template.Record[3];
+        brightness = LightingRecord.Brightness(template.Record!);
+        speed = LightingRecord.Speed(template.Record!);
+        reverse = LightingRecord.Reverse(template.Record!);
+        colorMask = template.Record![LightingRecord.ColorMaskByte];
         colors = template.GetColors();
         confirmed = false;
     }
+
+    private void ChangeDirection(ChangeEventArgs args) => reverse = args.Value?.ToString() == "1";
 
     private bool ColorEnabled(int index) => (colorMask & (1 << index)) != 0;
     private void ToggleColor(int index, ChangeEventArgs args)
@@ -247,7 +268,7 @@
         var template = selected.Mode == mode && selected.Record is { Length: 25 }
             ? selected
             : LightingGallery.All.Single(s => s.Mode == mode);
-        return template.WithValues(brightness, speed, colorMask, colors) with
+        return template.WithValues(brightness, speed, reverse, colorMask, colors) with
         {
             Name = presetName.Trim(),
             Description = $"Custom {LightingScene.Modes[mode]} lighting preset."
@@ -320,15 +341,9 @@
         {
             if (selected is null) return null;
             if (mode == 9) return new LightPreview(9, null);
-            var record = (selected.Mode == mode && selected.Record is { Length: 25 } current
-                ? current : LightingGallery.All.Single(s => s.Mode == mode).Record!).ToArray();
-            record[0] = brightness; record[1] = speed; record[3] = colorMask;
-            for (var index = 0; index < 7; index++)
-            {
-                if (!LightingScene.TryParseColor(colors[index], out var red, out var green, out var blue)) continue;
-                record[4 + index * 3] = red; record[5 + index * 3] = green; record[6 + index * 3] = blue;
-            }
-            return new LightPreview(mode, record);
+            var template = selected.Mode == mode && selected.Record is { Length: 25 } current
+                ? current : LightingGallery.All.Single(s => s.Mode == mode).Record!;
+            return new LightPreview(mode, LightingRecord.Compose(template, brightness, speed, reverse, colorMask, colors));
         }
     }
 

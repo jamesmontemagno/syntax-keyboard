@@ -19,8 +19,9 @@ public sealed class LightingTests
             if (scene.Record is { } record)
             {
                 Assert.Equal(25, record.Length);
-                Assert.InRange(record[0], (byte)0, (byte)6);
-                Assert.InRange(record[1], (byte)0, (byte)7);
+                Assert.InRange(record[LightingRecord.SpeedByte], (byte)0, LightingRecord.MaxSpeed);
+                Assert.InRange(record[LightingRecord.DirectionByte], (byte)0, (byte)1);
+                Assert.InRange(record[LightingRecord.BrightnessByte], (byte)0, LightingRecord.MaxBrightness);
                 Assert.InRange(record[3], (byte)0, (byte)0x7f);
             }
         }
@@ -42,24 +43,60 @@ public sealed class LightingTests
     }
 
     [Fact]
-    public void SceneEditorChangesOnlySupportedBrightnessSpeedAndSevenRgbColors()
+    public void ThemedLooksStoreSpeedDirectionAndInvertedBrightnessInRecordOrder()
+    {
+        // Code blue: brightness 5 of 5, speed 3, forward. The pad reads [speed, direction, brightness (0 = brightest)].
+        var codeBlue = LightingGallery.Themes.Single(t => t.Name == "Code blue").Record!;
+        Assert.Equal(new byte[] { 3, 0, 0 }, codeBlue[..3]);
+        var calm = LightingGallery.Themes.Single(t => t.Name == "Meeting calm").Record!;
+        Assert.Equal(new byte[] { 1, 0, 2 }, calm[..3]);
+        Assert.All(LightingGallery.Themes, theme => Assert.InRange(theme.Record![LightingRecord.DirectionByte], (byte)0, (byte)1));
+    }
+
+    [Fact]
+    public void SceneEditorChangesOnlySupportedBrightnessSpeedDirectionAndSevenRgbColors()
     {
         var source = LightingGallery.All.Single(s => s.Mode == 4);
         var colors = source.GetColors();
         colors[0] = "#12ABEF";
-        var edited = source.WithValues(6, 7, 1, colors) with { Name = "My glow" };
+        var edited = source.WithValues(5, 7, true, 1, colors) with { Name = "My glow" };
         edited.Validate();
-        Assert.Equal((byte)6, edited.Record![0]);
-        Assert.Equal((byte)7, edited.Record[1]);
+        Assert.Equal((byte)7, edited.Record![0]);
+        Assert.Equal((byte)1, edited.Record[1]);
+        Assert.Equal((byte)0, edited.Record[2]);
         Assert.Equal((byte)1, edited.Record[3]);
         Assert.Equal((byte)0x12, edited.Record[4]);
         Assert.Equal((byte)0xab, edited.Record[5]);
         Assert.Equal((byte)0xef, edited.Record[6]);
+        Assert.Equal((byte)5, LightingRecord.Brightness(edited.Record));
+        var dim = source.WithValues(0, 2, false, 1, colors);
+        Assert.Equal(new byte[] { 2, 0, 5 }, dim.Record![..3]);
         Assert.Equal(source.Record, LightingGallery.All.Single(s => s.Mode == 4).Record);
-        Assert.Throws<InvalidDataException>(() => source.WithValues(7, 1, 1, colors));
-        Assert.Throws<InvalidDataException>(() => source.WithValues(4, 8, 1, colors));
-        Assert.Throws<InvalidDataException>(() => source.WithValues(4, 3, 0x80, colors));
-        Assert.Throws<InvalidOperationException>(() => LightingGallery.All.Single(s => s.Mode == 9).WithValues(1, 1, 1, colors));
+        Assert.Throws<InvalidDataException>(() => source.WithValues(6, 1, false, 1, colors));
+        Assert.Throws<InvalidDataException>(() => source.WithValues(4, 8, false, 1, colors));
+        Assert.Throws<InvalidDataException>(() => source.WithValues(4, 3, false, 0x80, colors));
+        Assert.Throws<InvalidOperationException>(() => LightingGallery.All.Single(s => s.Mode == 9).WithValues(1, 1, false, 1, colors));
+    }
+
+    [Fact]
+    public async Task LegacyDirectionBytesAreWrittenAsForward()
+    {
+        // Presets saved before the layout fix kept their speed in the direction byte.
+        var legacy = LightingGallery.All.Single(s => s.Mode == 2).Record!.ToArray();
+        legacy[LightingRecord.DirectionByte] = 3;
+        var scene = new LightingScene(Guid.NewGuid(), "Old preset", "Saved by an older build.", 2, legacy);
+        var demo = new DemoTransport();
+        await using var session = new KeyboardSession(demo, new MemoryBackups());
+        await session.LoadAsync();
+
+        await session.ApplyLightingAsync(scene);
+        Assert.Equal((byte)0, session.Snapshot!.LightModes[1][LightingRecord.DirectionByte]);
+        Assert.Equal(legacy[4..], session.Snapshot.LightModes[1][4..]);
+
+        var layout = SavedLayout.Capture(ActionCatalog.Factory(), "Profile", "Windows") with { Lighting = scene with { Mode = 3 } };
+        await session.ApplyLayoutToProfileAsync(layout, 0);
+        Assert.Equal((byte)0, session.Snapshot!.LightModes[2][LightingRecord.DirectionByte]);
+        Assert.Equal((byte)3, legacy[LightingRecord.DirectionByte]);
     }
 
     [Fact]
@@ -159,7 +196,7 @@ public sealed class LightingTests
     }
 
     [Fact]
-    public async Task PreviewRestoreRefusesExternalLightingOrProfileChanges()
+    public async Task PreviewRestoreRefusesExternalLightingAndReturnsToASlotPickedOnThePad()
     {
         var demo = new DemoTransport();
         var protocol = new W909Protocol(demo);
@@ -178,19 +215,23 @@ public sealed class LightingTests
         Assert.False(session.HasLightingPreview);
         Assert.False(session.NeedsReload);
 
+        // The knob press (factory: profile cycle) moves the pad to slot 2 while slot 1 shows a preview.
         var second = new DemoTransport();
         var secondProtocol = new W909Protocol(second);
         await using var otherSession = new KeyboardSession(second, new MemoryBackups());
-        await otherSession.LoadAsync();
+        var original = await otherSession.LoadAsync();
         await otherSession.StartLightingPreviewAsync(LightingGallery.All.Single(s => s.Mode == 2));
-        await secondProtocol.WriteAsync(2, 2, 0, [1], default);
-        second.Requests.Clear();
-        await Assert.ThrowsAsync<IOException>(() => otherSession.RestoreLightingPreviewAsync());
-        Assert.True(otherSession.NeedsReload);
-        Assert.DoesNotContain(second.Requests, p => p[2] < 0x80 && p[2] != 2);
-        await Assert.ThrowsAsync<IOException>(() => otherSession.LoadAsync());
+        second.Press(34);
+        second.Press();
+        Assert.Equal(1, (await secondProtocol.ReadAsync(2, 2, 0, 1, default))[0]);
+        await otherSession.RestoreLightingPreviewAsync();
         Assert.False(otherSession.HasLightingPreview);
         Assert.False(otherSession.NeedsReload);
+        Assert.Equal((byte)1, otherSession.Snapshot!.Profile);
+        Assert.Equal(1, (await secondProtocol.ReadAsync(2, 2, 0, 1, default))[0]);
+        await secondProtocol.WriteAsync(2, 2, 0, [0], default);
+        Assert.Equal(original.LightHeader, await secondProtocol.ReadAsync(9, 0, 0, 3, default));
+        Assert.Equal(original.LightModes[1], await secondProtocol.ReadAsync(9, 0, 2 * 25, 25, default));
     }
 
     [Fact]
@@ -232,7 +273,7 @@ public sealed class LightingTests
         {
             var library = new LightingLibrary(directory);
             var source = LightingGallery.All.Single(s => s.Mode == 1);
-            var scene = source.WithValues(2, 4, 1, source.GetColors()) with { Name = "Evening", Description = "My custom lighting." };
+            var scene = source.WithValues(2, 4, false, 1, source.GetColors()) with { Name = "Evening", Description = "My custom lighting." };
             await library.SaveAsync(scene);
             var reopened = Assert.Single(await new LightingLibrary(directory).ReadAsync());
             Assert.Equal(scene.Id, reopened.Id);

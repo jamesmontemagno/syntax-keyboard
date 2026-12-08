@@ -1,5 +1,39 @@
 namespace SyntaxKeyboard.Core;
 
+/// <summary>
+/// The 25-byte per-mode lighting record: [speed 0-7, direction (0 forward, 1 reverse), brightness 0-5 stored
+/// inverted (0 = brightest), color-enable mask (7 bits), 7 × (R,G,B)]. Layout from syntaxfm/keyboard#11 and #12;
+/// the factory records (04 00 00 …) read as speed 4, forward, brightest.
+/// </summary>
+public static class LightingRecord
+{
+    public const int SpeedByte = 0, DirectionByte = 1, BrightnessByte = 2, ColorMaskByte = 3;
+    public const byte MaxSpeed = 7, MaxBrightness = 5;
+
+    /// <summary>Brightness on the app's scale, 0 (dimmest) to 5 (brightest).</summary>
+    public static byte Brightness(byte[] record) => (byte)(MaxBrightness - Math.Min(record[BrightnessByte], MaxBrightness));
+    public static byte Speed(byte[] record) => record[SpeedByte];
+    public static bool Reverse(byte[] record) => record[DirectionByte] == 1;
+
+    /// <summary>A copy of <paramref name="template"/> with the given settings; colors that don't parse keep the template's.</summary>
+    public static byte[] Compose(byte[] template, byte brightness, byte speed, bool reverse, byte colorMask, IReadOnlyList<string> colors)
+    {
+        var record = template.ToArray();
+        record[SpeedByte] = speed;
+        record[DirectionByte] = (byte)(reverse ? 1 : 0);
+        record[BrightnessByte] = (byte)(MaxBrightness - Math.Min(brightness, MaxBrightness));
+        record[ColorMaskByte] = colorMask;
+        for (var index = 0; index < Math.Min(7, colors.Count); index++)
+        {
+            if (!LightingScene.TryParseColor(colors[index], out var red, out var green, out var blue)) continue;
+            record[4 + index * 3] = red;
+            record[5 + index * 3] = green;
+            record[6 + index * 3] = blue;
+        }
+        return record;
+    }
+}
+
 public sealed record LightingScene(Guid Id, string Name, string Description, byte Mode, byte[]? Record,
     int Version = 1, bool IsOriginal = false)
 {
@@ -15,8 +49,22 @@ public sealed record LightingScene(Guid Id, string Name, string Description, byt
             string.IsNullOrWhiteSpace(Description) || Description.Length > 500 ||
             !Modes.ContainsKey(Mode) || (Mode == 9 ? Record is not null : Record is not { Length: 25 }))
             throw new InvalidDataException("This lighting preset has an unsupported version or invalid metadata.");
-        if (Record is { } record && (record[0] > 6 || record[1] > 7 || record[3] > 0x7f))
+        if (Record is { } record && (record[LightingRecord.SpeedByte] > LightingRecord.MaxSpeed ||
+            record[LightingRecord.BrightnessByte] > LightingRecord.MaxBrightness || record[LightingRecord.ColorMaskByte] > 0x7f))
             throw new InvalidDataException("Lighting brightness, speed or color selection is outside the supported range.");
+    }
+
+    /// <summary>
+    /// The scene as it should be written to the pad. Before the record layout was corrected, the app stored its speed
+    /// in the direction byte; the firmware doesn't run flowing effects with a direction other than 0 or 1, so those
+    /// values become forward (the app never offered reverse then).
+    /// </summary>
+    public LightingScene ForPad()
+    {
+        if (Record is not { Length: 25 } record || record[LightingRecord.DirectionByte] <= 1) return this;
+        var repaired = record.ToArray();
+        repaired[LightingRecord.DirectionByte] = 0;
+        return this with { Record = repaired };
     }
 
     public static LightingScene Capture(ProfileSnapshot snapshot, string name, bool isOriginal = false)
@@ -29,24 +77,17 @@ public sealed record LightingScene(Guid Id, string Name, string Description, byt
         return scene;
     }
 
-    public LightingScene WithValues(byte brightness, byte speed, byte colorMask, IReadOnlyList<string> colors)
+    /// <param name="brightness">0 (dimmest) to 5 (brightest).</param>
+    public LightingScene WithValues(byte brightness, byte speed, bool reverse, byte colorMask, IReadOnlyList<string> colors)
     {
         Validate();
         if (Mode == 9) throw new InvalidOperationException("The LED-off mode has no brightness, speed or color controls.");
-        if (brightness > 6 || speed > 7 || colorMask > 0x7f || colors.Count != 7)
-            throw new InvalidDataException("Choose brightness 0-6, speed 0-7, and up to seven palette colors.");
-        var record = Record!.ToArray();
-        record[0] = brightness;
-        record[1] = speed;
-        record[3] = colorMask;
+        if (brightness > LightingRecord.MaxBrightness || speed > LightingRecord.MaxSpeed || colorMask > 0x7f || colors.Count != 7)
+            throw new InvalidDataException("Choose brightness 0-5, speed 0-7, and up to seven palette colors.");
         for (var index = 0; index < 7; index++)
-        {
-            if (!TryParseColor(colors[index], out var red, out var green, out var blue))
+            if (!TryParseColor(colors[index], out _, out _, out _))
                 throw new InvalidDataException($"Palette color {index + 1} is invalid.");
-            record[4 + index * 3] = red;
-            record[5 + index * 3] = green;
-            record[6 + index * 3] = blue;
-        }
+        var record = LightingRecord.Compose(Record!, brightness, speed, reverse, colorMask, colors);
         var scene = this with { Id = Guid.NewGuid(), Record = record, IsOriginal = false };
         scene.Validate();
         return scene;
@@ -127,18 +168,9 @@ public static partial class LightingGallery
                 throw new InvalidDataException($"Theme color {hex} is invalid.");
             return (red, green, blue);
         }).ToArray();
-        var record = Factory.LightModes[theme.Mode - 1].ToArray();
-        record[0] = theme.Brightness;
-        record[1] = theme.Speed;
-        record[2] = theme.Direction;
-        record[3] = (byte)(theme.Mode == 1 ? 1 : (1 << colors.Length) - 1);
-        for (var index = 0; index < 7; index++)
-        {
-            var (red, green, blue) = index < colors.Length ? colors[index] : ((byte)0, (byte)0, (byte)0);
-            record[4 + index * 3] = red;
-            record[5 + index * 3] = green;
-            record[6 + index * 3] = blue;
-        }
+        var palette = theme.Colors.Concat(Enumerable.Repeat("#000000", 7 - colors.Length)).ToArray();
+        var record = LightingRecord.Compose(Factory.LightModes[theme.Mode - 1], theme.Brightness, theme.Speed,
+            theme.Direction == 1, (byte)(theme.Mode == 1 ? 1 : (1 << colors.Length) - 1), palette);
         var scene = new LightingScene(Guid.NewGuid(), theme.Name, theme.About, theme.Mode, record);
         scene.Validate();
         return scene;

@@ -1,0 +1,76 @@
+@using SyntaxKeyboard.Core
+@implements IDisposable
+@inject KeycapStore Caps
+
+@* Display only: changes how a key looks in this app. The pad has nowhere to store keycaps. *@
+<section class="keycap-editor" aria-labelledby="keycap-heading">
+    <h3 id="keycap-heading">Keycap</h3>
+    <label for="keycap-legend">Printed legend</label>
+    <input id="keycap-legend" type="text" maxlength="@Keycaps.MaxLegend" autocomplete="off" spellcheck="false" placeholder="(blank cap)"
+           value="@legend" @oninput="e => Set(new(Legend: e.Value?.ToString() ?? string.Empty))" />
+    <p class="keycap-label" id="keycap-spares-label">Spare caps from the box</p>
+    <div class="keycap-spares" role="group" aria-labelledby="keycap-spares-label">
+        @foreach (var spare in Keycaps.Spares)
+        {
+            var on = spare.Legend == legend && spare.Color == color;
+            <button type="button" class="spare-cap @(Keycaps.LegendLength(spare.Legend) > 2 ? "long" : "") @(on ? "on" : "")" style="@Swatch(spare.Color)"
+                    title="@($"{spare.Name} keycap")" aria-label="@($"{spare.Name} keycap")" aria-pressed="@(on ? "true" : "false")"
+                    @onclick="() => Set(new(spare.Legend, spare.Color))">@spare.Legend</button>
+        }
+    </div>
+    <p class="keycap-label" id="keycap-colors-label">Color</p>
+    <div class="keycap-swatches" role="group" aria-labelledby="keycap-colors-label">
+        @foreach (var swatch in Keycaps.Swatches)
+        {
+            var on = Keycaps.SwatchFor(color) == swatch;
+            var name = char.ToUpperInvariant(swatch[0]) + swatch[1..];
+            <button type="button" class="swatch @(on ? "on" : "")" style="@Swatch(swatch)" title="@name" aria-label="@name" aria-pressed="@(on ? "true" : "false")"
+                    @onclick="() => Set(new(Color: swatch))"></button>
+        }
+        <label class="swatch any @(Keycaps.SwatchFor(color) == "any" ? "on" : "")" title="Any color">
+            <input type="color" aria-label="Any color" value="@Keycaps.Paint(color).Base" @onchange="e => Set(new(Color: e.Value?.ToString()))" />
+        </label>
+    </div>
+    <p class="hint">
+        Only changes how the key looks in this app. Saved on this computer and in recovery backups, not on the pad.
+        @if (Caps.IsCustom(Key)) { <button type="button" class="link" @onclick="() => Set(null)">Reset to the factory keycap</button> }
+    </p>
+    @if (problem is not null) { <p class="field-error" role="alert">@problem</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Control Key { get; set; } = default!;
+    private string legend = "", color = "dark";
+    private string? problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Caps.Changed += OnCapsChanged;
+        await Caps.LoadAsync();
+    }
+
+    protected override void OnParametersSet() => (legend, color) = Caps.Resolve(Key);
+
+    private void OnCapsChanged() => _ = InvokeAsync(() => { (legend, color) = Caps.Resolve(Key); StateHasChanged(); });
+
+    private static string Swatch(string color)
+    {
+        var paint = Keycaps.Paint(color);
+        return $"--swatch:{paint.Base};--swatch-ink:{paint.Ink}";
+    }
+
+    private async Task Set(Keycap? patch)
+    {
+        try
+        {
+            problem = null;
+            await Caps.SetAsync(Key, patch);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem = $"The keycap shows here but couldn't be saved: {ex.Message}";
+        }
+    }
+
+    public void Dispose() => Caps.Changed -= OnCapsChanged;
+}

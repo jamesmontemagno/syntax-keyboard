@@ -315,6 +315,9 @@ button.danger:hover:not(:disabled) { background: #a3394f; border-color: #d0617a;
 }
 .keycap.light { --face: #9a9b9f; --lip: #5d5e62; --ink: #1c1d20; --ink-soft: #2b2c30; }
 .keycap.orange { --face: #e07c12; --lip: #8e4d08; --ink: #2a1a0a; --ink-soft: #3a2410; }
+/* Swapped caps (KeycapEditor): painted inline, kept before .held so the press feedback still wins. */
+.keycap.custom { --face: var(--cap-face); --lip: var(--cap-lip); --ink: var(--cap-ink); --ink-soft: var(--cap-ink); }
+.keycap.custom .cap-action { opacity: .78; }
 .keycap.held { --face: #b5d7c1; --lip: #5e8a6d; --ink: #182b20; --ink-soft: #20382a; transform: translateY(calc(var(--u) * .03)); }
 .keycap:hover:not(:disabled) { filter: brightness(1.14); }
 .keycap.selected, .chip.selected, .joy-arrow.selected { outline: 3px solid var(--yellow); outline-offset: 3px; }
@@ -331,6 +334,7 @@ button.danger:hover:not(:disabled) { background: #a3394f; border-color: #d0617a;
     color: var(--ink);
 }
 .cap-legend.word { font-size: max(9px, calc(var(--u) * .135)); letter-spacing: .14em; }
+.cap-legend.long { letter-spacing: .02em; white-space: nowrap; }
 .cap-action {
     flex: none;
     max-width: 100%;
@@ -390,7 +394,13 @@ button.danger:hover:not(:disabled) { background: #a3394f; border-color: #d0617a;
 
 .pad-lip { position: absolute; left: 5.7%; right: 5.7%; top: 89.5%; height: 8%; display: flex; align-items: center; justify-content: space-between; }
 .pad-lip img { width: calc(var(--u) * .8); opacity: .85; }
-.pad-lip span { font-size: max(9px, calc(var(--u) * .1)); letter-spacing: .14em; color: #a9aab0; }
+.pad-lip > span { font-size: max(9px, calc(var(--u) * .1)); letter-spacing: .14em; color: #a9aab0; }
+.pad-lip .lip-chip, .pad-lip .lip-chip:hover:not(:disabled) { flex: 0 1 calc(var(--u) * 3.7); height: 86%; margin: 0 auto; padding: 0 calc(var(--u) * .12); border-radius: calc(var(--u) * .14); }
+.pad-lip .lip-chip .chip-text { flex-direction: row; align-items: baseline; gap: calc(var(--u) * .08); }
+.pad-lip .lip-chip .chip-text strong { flex: none; letter-spacing: 0; color: #d9dade; }
+.pad-lip .lip-chip .chip-text small { letter-spacing: 0; }
+.pad-lip .lip-chip svg { stroke-width: 1.2; }
+.pad-lip .lip-chip.held { box-shadow: inset 0 0 0 1px var(--yellow); }
 
 .pad-overlay { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 4%; border-radius: calc(var(--u) * .45); background: #101113b8; backdrop-filter: blur(6px); }
 .offline-card { display: flex; flex-direction: column; align-items: center; max-width: 460px; text-align: center; }
@@ -461,6 +471,31 @@ legend { font-size: 12px; margin-bottom: 8px; color: var(--muted); }
 .editor-footer p { font-size: 11px; margin-bottom: 14px; }
 .editor-footer > div { display: flex; justify-content: flex-end; gap: 8px; }
 .editor-footer button { padding: 7px 12px; font-size: 12px; }
+.keycap-editor { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+.keycap-editor h3 { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--yellow); }
+.keycap-editor > label, .keycap-label { display: block; margin: 14px 0 7px; font-size: 12px; color: var(--muted); }
+.keycap-editor input[type=text] { width: 100%; padding: 8px 12px; color: var(--text); background: #282a2e; border: 1px solid #53555b; border-radius: 7px; }
+.keycap-editor input[type=text]::placeholder { color: #8e9096; }
+.keycap-spares, .keycap-swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.spare-cap, .swatch {
+    min-height: 0;
+    padding: 0;
+    border: 1px solid #0006;
+    color: var(--swatch-ink);
+    background: linear-gradient(180deg, #ffffff1f, transparent 45%), var(--swatch);
+    box-shadow: inset 0 -3px 0 #0000004d;
+}
+.spare-cap { width: 44px; height: 44px; border-radius: 8px; font-size: 14px; font-weight: 800; line-height: 1.05; }
+.spare-cap.long { font-size: 9px; letter-spacing: -.01em; }
+.swatch { position: relative; width: 28px; height: 28px; border-radius: 7px; }
+.spare-cap:hover:not(:disabled), .swatch:not(.any):hover:not(:disabled) { background: linear-gradient(180deg, #ffffff38, transparent 45%), var(--swatch); border-color: #0006; filter: brightness(1.08); }
+/* A gap between cap and ring keeps the ring visible on yellow caps. */
+.spare-cap.on, .swatch.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--yellow); }
+.swatch.any { cursor: pointer; overflow: hidden; background: conic-gradient(#ff4d4d, #ffd84d, #5dff6b, #4de3ff, #5b6bff, #ff4df0, #ff4d4d); }
+.swatch.any input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.swatch.any:has(input:focus-visible) { outline: 3px solid var(--yellow); outline-offset: 4px; }
+button.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--yellow); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+button.link:hover:not(:disabled) { background: none; color: #ffda56; }
 .device-details { border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 12px; }
 summary { cursor: pointer; color: var(--text); font-weight: 600; padding: 5px 0; }
 dl { display: grid; grid-template-columns: 110px 1fr; gap: 9px; margin: 18px 0; }

@@ -52,6 +52,22 @@ public sealed class PadControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task AlwaysHideToTrayHidesEvenWithSwitchingOffAndOlderPreferencesStillLoad()
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "Preferences.json");
+        await File.WriteAllTextAsync(path, """{"KeepRunningInBackground":true,"ConnectAutomatically":true,"Version":1}""");
+        await using var pad = await CreateAsync();
+        Assert.False(pad.Preferences.AlwaysHideToTray);
+        Assert.False(pad.HidesToTray);
+
+        await pad.SavePreferencesAsync(pad.Preferences with { AlwaysHideToTray = true });
+        Assert.False(pad.KeepsRunningInBackground);
+        Assert.True(pad.HidesToTray);
+        Assert.True((await new AppPreferencesStore(path).ReadAsync()).AlwaysHideToTray);
+    }
+
+    [Fact]
     public async Task RulesWaitForDraftsAndATraySlotPickPausesAutomation()
     {
         await new AppSwitchStore(Path.Combine(folder, "AppSwitching.json")).SaveAsync(new(true, 0, [new("Code.exe", 1, "VS Code")]));
@@ -92,6 +108,49 @@ public sealed class PadControllerTests : IDisposable
             }
             await pad.TickAsync();
         }
+    }
+
+    [Fact]
+    public async Task AProfileKeyOnThePadIsFollowedAndPausesAutomationButNeverDropsADraft()
+    {
+        await new AppSwitchStore(Path.Combine(folder, "AppSwitching.json")).SaveAsync(new(true, 0, [new("Code.exe", 1, "VS Code")]));
+        await using var pad = await CreateAsync();
+        var notices = new List<(string Text, bool Error)>();
+        pad.Notice += (text, error) => notices.Add((text, error));
+        provider.Devices.Add(Usb);
+        foreground.Current = new("notepad.exe");
+        await pad.TickAsync();
+        Assert.Equal((byte)0, pad.ActiveSlot);
+        var demo = provider.Opened[^1];
+
+        demo.Press(16);
+        demo.Press();
+        time.Advance(TimeSpan.FromSeconds(1));
+        await pad.TickAsync();
+        Assert.Equal(SwitchingPause.None, pad.Pause);
+
+        // The knob press is the factory "Profile cycle".
+        pad.HasDraft = true;
+        demo.Press(34);
+        demo.Press();
+        time.Advance(TimeSpan.FromSeconds(1));
+        await pad.TickAsync();
+        await pad.TickAsync();
+        Assert.Equal((byte)0, pad.ActiveSlot);
+        Assert.Equal(SwitchingPause.None, pad.Pause);
+        Assert.Single(notices, n => n.Error && n.Text.Contains("Cancel your edit"));
+
+        pad.HasDraft = false;
+        await pad.TickAsync();
+        Assert.Equal((byte)1, pad.ActiveSlot);
+        Assert.Equal(SwitchingPause.User, pad.Pause);
+        Assert.Contains(notices, n => !n.Error && n.Text.StartsWith("Onboard slot 2 was picked on the pad."));
+        for (var i = 0; i < 3; i++)
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            await pad.TickAsync();
+        }
+        Assert.Equal((byte)1, pad.ActiveSlot);
     }
 
     [Fact]

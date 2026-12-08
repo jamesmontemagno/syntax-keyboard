@@ -38,6 +38,7 @@ public static class MauiProgram
 		builder.Services.AddSingleton(new LightingLibrary(Path.Combine(FileSystem.AppDataDirectory, "Lighting")));
 		builder.Services.AddSingleton(new AppSwitchStore(Path.Combine(FileSystem.AppDataDirectory, "AppSwitching.json")));
 		builder.Services.AddSingleton(new AppPreferencesStore(Path.Combine(FileSystem.AppDataDirectory, "Preferences.json")));
+		builder.Services.AddSingleton(new KeycapStore(Path.Combine(FileSystem.AppDataDirectory, "Keycaps.json")));
 		builder.Services.AddSingleton<PadController>();
 #if WINDOWS
 		builder.Services.AddSingleton<IHidProvider, WindowsHidProvider>();

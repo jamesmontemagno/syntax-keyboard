@@ -6,7 +6,7 @@ using SyntaxKeyboard.Core;
 
 namespace SyntaxKeyboard.App.WinUI;
 
-// Notification-area icon shown while switching keeps running without the window. Create and use it on the UI thread.
+// Notification-area icon shown while the app hides there (switching in the background or "always hide"). Create and use it on the UI thread.
 internal sealed class WindowsTrayIcon : IDisposable
 {
     private const uint CallbackMessage = 0x8001; // WM_APP + 1
@@ -54,7 +54,7 @@ internal sealed class WindowsTrayIcon : IDisposable
     public void Update()
     {
         if (disposed) return;
-        if (!pad.KeepsRunningInBackground && pad.WindowVisible)
+        if (!pad.HidesToTray && pad.WindowVisible)
         {
             Remove();
             return;

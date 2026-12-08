@@ -6,6 +6,27 @@ namespace SyntaxKeyboard.Core.Tests;
 public sealed class MappingTests
 {
     [Fact]
+    public void EveryFactoryKeyHasOneControlWithTheKnobPressAt34AndTheRgbSwitchAt2()
+    {
+        var factory = ActionCatalog.Factory();
+        var programmed = Enumerable.Range(0, 80).Where(i => factory.Keys.AsSpan(i * 4, 4).IndexOfAnyExcept((byte)0) >= 0).ToArray();
+        var keys = Control.All.Where(c => !c.IsEncoder).ToArray();
+        Assert.Equal(programmed, keys.Select(c => c.Index).Order());
+        Assert.Equal(34, keys.Single(c => c.Name == "Knob press").Index);
+        Assert.Equal("Profile cycle", ActionCatalog.Describe(factory.Action(keys.Single(c => c.Index == 34))));
+        Assert.Equal("LED mode cycle", ActionCatalog.Describe(factory.Action(keys.Single(c => c.Name == "RGB switch"))));
+        Assert.Equal(2, keys.Single(c => c.Name == "RGB switch").Index);
+        Assert.Equal(new[] { 42, 74, 66, 50, 58 },
+            new[] { "Joystick press", "Joystick up", "Joystick down", "Joystick left", "Joystick right" }.Select(n => keys.Single(c => c.Name == n).Index));
+        // Starters put their knob-press action on the knob and keep the underside switch on its factory action.
+        Assert.All(PresetGallery.All.Where(p => !p.IsOriginal), preset =>
+        {
+            Assert.Contains(preset.Mappings, m => m.Index == 34 && !m.IsEncoder);
+            Assert.Equal(new byte[] { 7, 1, 0, 0 }, preset.Mappings.Single(m => m.Index == 2 && !m.IsEncoder).Action);
+        });
+    }
+
+    [Fact]
     public async Task ApplyShortcutWritesMacroBeforePointerAndPreservesOtherData()
     {
         var demo = new DemoTransport();

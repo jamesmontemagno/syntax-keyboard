@@ -210,16 +210,16 @@ public sealed class ProfileLibraryTests
             var library = new ProfileLibrary(folder);
             await library.EnsureDefaultsAsync();
             var created = await library.CreateFromAsync(PresetGallery.All.First(), "Editing", "Windows");
-            var knobPress = created.Mappings.Single(m => m.Index == 2 && !m.IsEncoder);
+            var knobPress = created.Mappings.Single(m => m.Index == 34);
             var draft = new ActionDraft();
             draft.Load(knobPress.Action, knobPress.Macro, false);
             draft.ChangeKind("text");
             draft.Text = "LGTM!";
             var (action, macro) = draft.BuildMapping();
-            var updated = await library.UpdateMappingAsync(created.Id, new LayoutMapping(2, false, "  Approve PR  ", action, macro));
+            var updated = await library.UpdateMappingAsync(created.Id, new LayoutMapping(34, false, "  Approve PR  ", action, macro));
             var saved = (await new ProfileLibrary(folder).ReadAsync()).Single(p => p.Id == created.Id);
             Assert.Equal(created.Mappings.Length, saved.Mappings.Length);
-            var edited = saved.Mappings.Single(m => m.Index == 2 && !m.IsEncoder);
+            var edited = saved.Mappings.Single(m => m.Index == 34);
             Assert.Equal("Approve PR", edited.Label);
             Assert.Equal(new byte[] { 10, 0, 0, 0 }, edited.Action);
             Assert.Equal("LGTM!", ActionCatalog.ParseMacro(edited.Macro!)!.Text);
@@ -506,13 +506,13 @@ public sealed class ProfileLibraryTests
         var rawMacro = new MacroData(7, [0xfb, 0x81, 0x05, 0x00]);
         await protocol.WriteAsync(8, 0, 0, rawMacro.Encode(), default);
         await protocol.WriteAsync(8, 1, 0, rawMacro.Encode(), default);
-        await protocol.WriteAsync(4, 0, 34 * 4, [10, 0, 0, 0], default);
+        await protocol.WriteAsync(4, 0, 3 * 4, [10, 0, 0, 0], default);
         await using var session = new KeyboardSession(demo, new MemoryBackups());
         await session.LoadAsync();
         await session.ApplyLayoutAsync(PresetGallery.All.First());
         Assert.Equal(rawMacro.Encode(), session.Snapshot!.Macros[0].Encode());
         Assert.Equal(rawMacro.Encode(), session.Snapshot.Macros[1].Encode());
-        Assert.Equal(new byte[] { 10, 0, 0, 0 }, session.Snapshot.Keys[(34 * 4)..(35 * 4)]);
+        Assert.Equal(new byte[] { 10, 0, 0, 0 }, session.Snapshot.Keys[(3 * 4)..(4 * 4)]);
     }
 
     [Fact]

@@ -15,7 +15,9 @@
         <p class="hint">Off by default. Saving with this enabled authorizes slot-switch writes while connected by cable.
             @(Preferences.KeepRunningInBackground
                 ? $"While it's on, closing the window keeps Syntax Keyboard running in the {Place} so rules keep working."
-                : "Closing the window quits the app and stops switching.")</p>
+                : Preferences.AlwaysHideToTray
+                    ? $"Closing the window keeps Syntax Keyboard in the {Place}, so rules keep working."
+                    : "Closing the window quits the app and stops switching.")</p>
         <div class="switching-state" role="status">
             <span class="status-dot @(Settings.Enabled && !Paused && Ready ? "online" : Paused && Settings.Enabled ? "paused" : "")" aria-hidden="true"></span>
             <span>@Status</span>
@@ -130,11 +132,21 @@
             </div>
         </div>
         <div class="preference">
+            <input type="checkbox" id="pref-always-hide" aria-describedby="pref-always-hide-help" disabled="@savingPreference"
+                   @bind="alwaysHide" @bind:after="() => SavePreference(Preferences with { AlwaysHideToTray = alwaysHide })" />
+            <div>
+                <label for="pref-always-hide">@(Mac ? "Always keep running in the menu bar" : "Always hide to the system tray")</label>
+                <small id="pref-always-hide-help">@(Mac
+                    ? "Closing the window keeps Syntax Keyboard in the menu bar, even when automatic switching is off. Quit from the menu bar item."
+                    : "Minimizing or closing the window hides it to the tray instead of the taskbar, even when automatic switching is off. Quit from the tray icon.")</small>
+            </div>
+        </div>
+        <div class="preference">
             <input type="checkbox" id="pref-login" aria-describedby="pref-login-help" disabled="@(savingLogin || loginState is LoginItemState.Unavailable or LoginItemState.OffByUser)"
                    @bind="launchAtLogin" @bind:after="SetLaunchAtLogin" />
             <div>
                 <label for="pref-login">Launch at login</label>
-                <small id="pref-login-help">@(Mac ? "Opens Syntax Keyboard when you log in." : $"Starts in the {Place} when automatic switching is on; otherwise the window opens.")
+                <small id="pref-login-help">@(Mac ? "Opens Syntax Keyboard when you log in." : $"Starts in the {Place} when automatic switching is on or the app always hides there; otherwise the window opens.")
                     @if (LoginNote is { } note) { <span class="preference-note">@note</span> }</small>
                 @if (loginState is LoginItemState.OffByUser or LoginItemState.NeedsApproval)
                 {
@@ -182,7 +194,7 @@
     private bool focusSearch;
     private LoginItemState loginState = LoginItemState.Unavailable;
     private string? loginError;
-    private bool keepInBackground, launchAtLogin, connectAutomatically;
+    private bool keepInBackground, alwaysHide, launchAtLogin, connectAutomatically;
 
     private IEnumerable<RunningApplication> Suggested =>
         KnownApplications.Suggestions(Mac).Where(s => !running.Any(r => AppSwitchSettings.SameApplication(r.Identity, s.Identity)));
@@ -210,6 +222,7 @@
     protected override void OnParametersSet()
     {
         keepInBackground = Preferences.KeepRunningInBackground;
+        alwaysHide = Preferences.AlwaysHideToTray;
         connectAutomatically = Preferences.ConnectAutomatically;
         if (ReferenceEquals(previous, Settings)) return;
         previous = Settings;
@@ -325,6 +338,7 @@
         {
             savingPreference = false;
             keepInBackground = Preferences.KeepRunningInBackground;
+            alwaysHide = Preferences.AlwaysHideToTray;
             connectAutomatically = Preferences.ConnectAutomatically;
         }
     }

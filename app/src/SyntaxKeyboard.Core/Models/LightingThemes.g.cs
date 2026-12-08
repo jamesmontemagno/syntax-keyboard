@@ -6,7 +6,7 @@ public static partial class LightingGallery
         ("Amber pulse", "A slow Syntax-amber breathe.", 4, 5, 2, 0, ["#FFB000"]),
         ("Code blue", "A blue ripple that rolls across the pad.", 3, 5, 3, 0, ["#1E90FF"]),
         ("Copilot violet", "Violet and blue washes flowing left to right.", 2, 5, 2, 0, ["#7C4DFF", "#2F80FF", "#B388FF"]),
-        ("Meeting calm", "A quiet violet breathe for calls.", 4, 4, 1, 0, ["#7B61FF"]),
+        ("Meeting calm", "A quiet violet breathe for calls.", 4, 3, 1, 0, ["#7B61FF"]),
         ("Terminal green", "A steady green, nothing else.", 1, 4, 0, 0, ["#33FF66"]),
         ("Sunset", "Red, orange, pink and purple flowing across.", 2, 5, 2, 0, ["#FF3B1F", "#FF8A1F", "#FF2D95", "#7A2BFF"]),
         ("Aurora", "A slow green, cyan and violet wash.", 8, 4, 1, 0, ["#00E5A0", "#00B8FF", "#7A5CFF"]),

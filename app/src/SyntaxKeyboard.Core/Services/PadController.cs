@@ -13,6 +13,8 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     TimeProvider? timeProvider = null) : IAsyncDisposable
 {
     private static readonly TimeSpan ConnectInterval = TimeSpan.FromSeconds(3), ConnectRetry = TimeSpan.FromSeconds(15);
+    // How long after a profile key on the pad is pressed before the active slot is read again.
+    private static readonly TimeSpan FollowDelay = TimeSpan.FromMilliseconds(300);
     private readonly ILogger log = logger ?? NullLogger<PadController>.Instance;
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -22,6 +24,11 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     private Task? initialization, loop;
     private DateTimeOffset nextConnect;
     private volatile bool deviceLost, userDisconnected, connectFailing, disposed;
+    // A profile key pressed on the pad: when to check the slot (UTC ticks, 0 = nothing pending) and the slot shown at the press.
+    private long followAt;
+    private int followFrom = -1;
+    private bool followWarned;
+    private int[] held = [];
 
     public KeyboardSession? Session { get; private set; }
     public bool DeviceLost => deviceLost;
@@ -48,6 +55,8 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     public bool CanWrite => !deviceLost && Session is { Device.IsReadOnly: false, NeedsReload: false, HasLightingPreview: false, Snapshot: { } snapshot } session &&
         (snapshot.Firmware == "2.3.0400" || session.FirmwareAcknowledged);
     public bool KeepsRunningInBackground => SwitchingReady && Switching.Enabled && Preferences.KeepRunningInBackground;
+    // Closing the window hides it to the tray or menu bar instead of quitting.
+    public bool HidesToTray => KeepsRunningInBackground || Preferences.AlwaysHideToTray;
     public static string BackgroundPlace => OperatingSystem.IsMacCatalyst() || OperatingSystem.IsMacOS() ? "menu bar" : "system tray";
 
     public string SwitchingStatus => !SwitchingReady ? "Switching settings could not be loaded. Automation is unavailable."
@@ -257,7 +266,7 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     {
         if (disposed || !await gate.WaitAsync(0, cancellationToken)) return;
         bool changed;
-        try { changed = await MaintainConnectionAsync(cancellationToken) | await ObserveAsync(cancellationToken); }
+        try { changed = await MaintainConnectionAsync(cancellationToken) | await FollowPadAsync(cancellationToken) | await ObserveAsync(cancellationToken); }
         finally { gate.Release(); }
         if (changed) RaiseChanged();
     }
@@ -340,6 +349,67 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         return true;
     }
 
+    // The pad's own profile keys (the knob press from the factory) change the slot without the app. Show the slot the
+    // pad is on, and pause automatic switching so it doesn't undo the pick. An unsaved edit is never thrown away.
+    private async Task<bool> FollowPadAsync(CancellationToken cancellationToken)
+    {
+        var due = Interlocked.Read(ref followAt);
+        if (due == 0 || time.GetUtcNow().UtcTicks < due) return false;
+        var session = Session;
+        if (session?.Snapshot is not { } shown || deviceLost || session.NeedsReload)
+        {
+            ClearFollow();
+            return false;
+        }
+        if (session.HasLightingPreview) return false;
+        byte active;
+        try { active = await session.ReadActiveProfileAsync(cancellationToken); }
+        catch (Exception ex) when (IsDeviceError(ex))
+        {
+            log.LogWarning(ex, "Reading the active slot after a profile key failed");
+            ClearFollow();
+            return false;
+        }
+        var from = followFrom < 0 ? shown.Profile : followFrom;
+        if (active == from && active == shown.Profile)
+        {
+            ClearFollow();
+            return false;
+        }
+        if (active != shown.Profile && HasDraft)
+        {
+            if (!followWarned)
+            {
+                followWarned = true;
+                Notice?.Invoke($"Onboard slot {active + 1} was picked on the pad. Cancel your edit to show it, or switch the pad back to slot {shown.Profile + 1} before applying.", true);
+            }
+            return false;
+        }
+        ClearFollow();
+        if (active != shown.Profile)
+        {
+            try { await session.LoadAsync(cancellationToken); }
+            catch (Exception ex) when (IsDeviceError(ex))
+            {
+                log.LogError(ex, "Reloading after a slot change on the pad failed");
+                Notice?.Invoke(ex.Message, true);
+                return true;
+            }
+        }
+        var paused = SwitchingReady && Switching.Enabled && Pause == SwitchingPause.None;
+        if (paused) Pause = SwitchingPause.User;
+        policy.Reset();
+        Notice?.Invoke($"Onboard slot {active + 1} was picked on the pad.{(paused ? " Automatic switching is paused until you resume it." : "")}", false);
+        return true;
+    }
+
+    private void ClearFollow()
+    {
+        Interlocked.Exchange(ref followAt, 0);
+        followFrom = -1;
+        followWarned = false;
+    }
+
     public string DisplayName(string identity) =>
         Switching.Rules.FirstOrDefault(r => AppSwitchSettings.SameApplication(r.Application, identity))?.Name
         ?? KnownApplications.NameOf(identity, OperatingSystem.IsMacCatalyst() || OperatingSystem.IsMacOS())
@@ -373,6 +443,8 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
         Session = next;
         deviceLost = false;
         policy.Reset();
+        held = [];
+        ClearFollow();
         if (next is not null) next.KeysChanged += OnKeys;
     }
 
@@ -380,6 +452,13 @@ public sealed class PadController(IHidProvider provider, IBackupStore backups, P
     {
         var lost = indexes.Contains(-1);
         if (lost) deviceLost = true;
+        else if (Session?.Snapshot is { } shown &&
+            indexes.Any(i => i is >= 0 and < 80 && !held.Contains(i) && ActionCatalog.ProfileAfter(shown.Keys.AsSpan(i * 4, 4), shown.Profile) is not null))
+        {
+            if (Interlocked.Read(ref followAt) == 0) followFrom = shown.Profile;
+            Interlocked.Exchange(ref followAt, (time.GetUtcNow() + FollowDelay).UtcTicks);
+        }
+        held = lost ? [] : indexes;
         KeysChanged?.Invoke(indexes);
         if (lost) RaiseChanged();
     }

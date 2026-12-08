@@ -51,7 +51,8 @@ public interface ILoginItemService
     void OpenSystemSettings();
 }
 
-public sealed record AppPreferences(bool KeepRunningInBackground = true, bool ConnectAutomatically = true, int Version = 1)
+// AlwaysHideToTray: closing (and minimizing on Windows) hides to the tray or menu bar even while switching is off.
+public sealed record AppPreferences(bool KeepRunningInBackground = true, bool ConnectAutomatically = true, int Version = 1, bool AlwaysHideToTray = false)
 {
     public void Validate()
     {

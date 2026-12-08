@@ -32,6 +32,8 @@ public static class PresetGallery
 
     private static SavedLayout Make(string name, string platform, string description, string source, bool setup, params LayoutMapping[] mappings)
     {
+        // Starters leave the underside RGB switch cycling lighting modes, as it does from the factory.
+        if (!mappings.Any(m => m.Index == 2 && !m.IsEncoder)) mappings = [.. mappings, Action(2, "LED mode cycle", "LED mode cycle")];
         var layout = new SavedLayout(Guid.Empty, name, platform, description, source, setup, mappings);
         layout.Validate();
         return layout;
@@ -47,7 +49,7 @@ public static class PresetGallery
             Shortcut(41, "Command palette", 19, mod, 0xe1), Shortcut(33, "Quick open", 19, mod),
             Shortcut(25, "Select all", 4, mod), Shortcut(17, "Toggle terminal", 0x35, 0xe0),
             Key(9, "Escape", 0x29), Key(1, "Enter", 0x28), Key(10, "Backspace", 0x2a),
-            Key(18, "Tab", 0x2b), Key(26, "Space", 0x2c), Key(2, "Escape", 0x29),
+            Key(18, "Tab", 0x2b), Key(26, "Space", 0x2c), Key(34, "Escape", 0x29),
             Action(0, "Volume down", "Volume down", true), Action(1, "Volume up", "Volume up", true),
             Key(50, "Left", 0x50), Key(58, "Right", 0x4f), Key(74, "Up", 0x52), Key(66, "Down", 0x51), Key(42, "Enter", 0x28));
     }
@@ -63,7 +65,7 @@ public static class PresetGallery
             Shortcut(41, "Copy", 6, mod), Shortcut(33, "Paste", 25, mod), Shortcut(25, "Select all", 4, mod),
             Key(17, "Tab", 0x2b), Key(9, "Escape", 0x29), Key(1, "Escape (not send)", 0x29),
             Action(10, "Volume down", "Volume down"), Action(18, "Volume up", "Volume up"),
-            Key(26, "Tab (not send)", 0x2b), Action(2, "System audio mute", "Mute"),
+            Key(26, "Tab (not send)", 0x2b), Action(34, "System audio mute", "Mute"),
             Action(0, "Volume down", "Volume down", true), Action(1, "Volume up", "Volume up", true),
             Key(50, "Left", 0x50), Key(58, "Right", 0x4f), Key(74, "Up", 0x52), Key(66, "Down", 0x51), Key(42, "Tab", 0x2b));
     }
@@ -79,7 +81,7 @@ public static class PresetGallery
             Key(8, "F17 - assign in Copilot", 0x6c), Key(0, "F18 - assign in Copilot", 0x6d),
             Shortcut(41, "Copy", 6, mod), Shortcut(33, "Paste", 25, mod), Shortcut(25, "Select all", 4, mod),
             Shortcut(17, "Find", 9, mod), Key(9, "Escape", 0x29), Key(1, "Tab (not send)", 0x2b),
-            Key(10, "Backspace", 0x2a), Key(18, "Tab", 0x2b), Key(26, "Space", 0x2c), Key(2, "Escape", 0x29),
+            Key(10, "Backspace", 0x2a), Key(18, "Tab", 0x2b), Key(26, "Space", 0x2c), Key(34, "Escape", 0x29),
             Action(0, "Volume down", "Volume down", true), Action(1, "Volume up", "Volume up", true),
             Key(50, "Left", 0x50), Key(58, "Right", 0x4f), Key(74, "Up", 0x52), Key(66, "Down", 0x51), Key(42, "Tab", 0x2b));
     }
@@ -100,7 +102,7 @@ public static class PresetGallery
                 Shortcut(9, "Previous unread", 0x52, 0xe2, 0xe1), Shortcut(1, "Next unread (not send)", 0x51, 0xe2, 0xe1),
                 mac ? Shortcut(10, "Back", 0x2f, mod) : Shortcut(10, "Back", 0x50, 0xe2),
                 mac ? Shortcut(18, "Forward", 0x30, mod) : Shortcut(18, "Forward", 0x4f, 0xe2),
-                Key(26, "Mark conversation read", 0x29), Shortcut(2, "Mark all read", 0x29, 0xe1),
+                Key(26, "Mark conversation read", 0x29), Shortcut(34, "Mark all read", 0x29, 0xe1),
                 .. VolumeAndArrows("Tab", 0x2b)
             ]);
     }
@@ -124,7 +126,7 @@ public static class PresetGallery
                 mac ? Key(9, "Tab", 0x2b) : Meeting(9, "Gallery view", 0x3b),
                 Key(1, "Escape (not send)", 0x29),
                 Action(10, "Volume down", "Volume down"), Action(18, "Volume up", "Volume up"),
-                Key(26, "Hold to talk", 0x2c), Action(2, "System audio mute", "Mute"),
+                Key(26, "Hold to talk", 0x2c), Action(34, "System audio mute", "Mute"),
                 .. VolumeAndArrows("Tab", 0x2b)
             ]);
     }
@@ -148,7 +150,7 @@ public static class PresetGallery
                 mac ? Shortcut(9, "Downloads", 0x0d, mod, 0xe1) : Shortcut(9, "Downloads", 0x0d, mod),
                 Key(1, "Enter", 0x28),
                 Shortcut(10, "Zoom out", 0x2d, mod), Shortcut(18, "Zoom in", 0x2e, mod),
-                Key(26, "Scroll down a page", 0x2c), Shortcut(2, "Reset zoom", 0x27, mod),
+                Key(26, "Scroll down a page", 0x2c), Shortcut(34, "Reset zoom", 0x27, mod),
                 Action(0, "Volume down", "Volume down", true), Action(1, "Volume up", "Volume up", true),
                 mac ? Shortcut(50, "Back", 0x2f, mod) : Shortcut(50, "Back", 0x50, 0xe2),
                 mac ? Shortcut(58, "Forward", 0x30, mod) : Shortcut(58, "Forward", 0x4f, 0xe2),
@@ -171,7 +173,7 @@ public static class PresetGallery
                 Shortcut(25, "Read Aloud", 0x18, mod, 0xe1), Key(17, "Immersive Reader", 0x42),
                 Shortcut(9, "Add to favorites", 0x07, mod), Key(1, "Enter", 0x28),
                 Shortcut(10, "Zoom out", 0x2d, mod), Shortcut(18, "Zoom in", 0x2e, mod),
-                Key(26, "Scroll down a page", 0x2c), Shortcut(2, "Mute tab", 0x10, 0xe0),
+                Key(26, "Scroll down a page", 0x2c), Shortcut(34, "Mute tab", 0x10, 0xe0),
                 Action(0, "Volume down", "Volume down", true), Action(1, "Volume up", "Volume up", true),
                 mac ? Shortcut(50, "Back", 0x2f, mod) : Shortcut(50, "Back", 0x50, 0xe2),
                 mac ? Shortcut(58, "Forward", 0x30, mod) : Shortcut(58, "Forward", 0x4f, 0xe2),
@@ -192,7 +194,7 @@ public static class PresetGallery
                 Shortcut(25, "Duplicate", 0x07, mod), Shortcut(17, "Auto layout", 0x04, 0xe1),
                 Shortcut(9, "Create component", 0x0e, mod, 0xe2), Shortcut(1, "Undo", 0x1d, mod),
                 Shortcut(10, "Zoom to fit", 0x1e, 0xe1), Shortcut(18, "Zoom to selection", 0x1f, 0xe1),
-                Key(26, "Hold to pan", 0x2c), Shortcut(2, "Show / hide UI", 0x31, mod),
+                Key(26, "Hold to pan", 0x2c), Shortcut(34, "Show / hide UI", 0x31, mod),
                 .. VolumeAndArrows("Escape", 0x29)
             ]);
     }
@@ -211,7 +213,7 @@ public static class PresetGallery
                 Shortcut(25, "Upload a file", 0x18, mod, 0xe1), Key(17, "Mark channel read", 0x29),
                 Shortcut(9, "Copy", 0x06, mod), Key(1, "Tab (not send)", 0x2b),
                 Action(10, "Volume down", "Volume down"), Action(18, "Volume up", "Volume up"),
-                Key(26, "F13 - push to talk", 0x68), Action(2, "System audio mute", "Mute"),
+                Key(26, "F13 - push to talk", 0x68), Action(34, "System audio mute", "Mute"),
                 .. VolumeAndArrows("Tab", 0x2b)
             ]);
     }
@@ -228,7 +230,7 @@ public static class PresetGallery
             Key(25, "F21 - Mute microphone", 0x70), Key(17, "F22 - Mute desktop audio", 0x71),
             Key(9, "F23 - Studio mode transition", 0x72), Key(1, "F24 - Screenshot", 0x73),
             Action(10, "Previous track", "Previous track"), Action(18, "Next track", "Next track"),
-            Action(26, "Play / Pause", "Play / Pause"), Action(2, "System audio mute", "Mute"),
+            Action(26, "Play / Pause", "Play / Pause"), Action(34, "System audio mute", "Mute"),
             .. VolumeAndArrows("Enter", 0x28)
         ]);
 
@@ -243,7 +245,7 @@ public static class PresetGallery
             Action(25, "Browser refresh", "Browser refresh"), Action(17, "Browser home", "Browser home"),
             Action(9, "Calculator", "Calculator"), Key(1, "Enter", 0x28),
             Action(10, "Volume down", "Volume down"), Action(18, "Volume up", "Volume up"),
-            Key(26, "Space", 0x2c), Action(2, "Play / Pause", "Play / Pause"),
+            Key(26, "Space", 0x2c), Action(34, "Play / Pause", "Play / Pause"),
             .. VolumeAndArrows("Enter", 0x28)
         ]);
 }

@@ -12,7 +12,7 @@ public sealed record SavedLayout(Guid Id, string Name, string Platform, string D
     public void Validate()
     {
         if (Version != 1 || string.IsNullOrWhiteSpace(Name) || Name.Length > 80 ||
-            Platform is not ("Windows" or "macOS" or "Any") || Mappings is null || Mappings.Length is < 1 or > 23 || Mappings.Any(m => m is null))
+            Platform is not ("Windows" or "macOS" or "Any") || Mappings is null || Mappings.Length < 1 || Mappings.Length > Control.All.Length || Mappings.Any(m => m is null))
             throw new InvalidDataException("This layout has an unsupported version or invalid metadata.");
         if (Mappings.DistinctBy(m => (m.Index, m.IsEncoder)).Count() != Mappings.Length)
             throw new InvalidDataException("The layout contains duplicate control mappings.");

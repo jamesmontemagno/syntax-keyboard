@@ -30,6 +30,7 @@ builder.Services.AddSingleton(profiles);
 builder.Services.AddSingleton(lights);
 builder.Services.AddSingleton(switching);
 builder.Services.AddSingleton(new AppPreferencesStore(Path.Combine(data, "Preferences.json")));
+builder.Services.AddSingleton(new KeycapStore(Path.Combine(data, "Keycaps.json")));
 builder.Services.AddSingleton<IHidProvider, NoHardwareProvider>();
 builder.Services.AddSingleton<IBackupStore, DemoBackups>();
 builder.Services.AddSingleton<IForegroundApplicationSource, NoForeground>();

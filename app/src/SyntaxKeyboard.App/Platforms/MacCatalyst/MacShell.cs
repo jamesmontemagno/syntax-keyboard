@@ -6,8 +6,9 @@ using UIKit;
 
 namespace SyntaxKeyboard.App;
 
-// Keeps the app alive in the menu bar while automatic switching runs without the window. Closing the window
-// disconnects its scene (Info.plist allows multiple scenes so that doesn't quit); Open asks UIKit for a scene again.
+// Keeps the app alive in the menu bar while automatic switching runs without the window, or always when the user asks.
+// Closing the window disconnects its scene (Info.plist allows multiple scenes so that doesn't quit); Open asks UIKit for
+// a scene again. Minimizing stays a normal Dock minimize.
 internal static class MacShell
 {
     private static PadController? pad;
@@ -39,7 +40,7 @@ internal static class MacShell
         if (UIApplication.SharedApplication.ConnectedScenes.ToArray<UIScene>().Any(s => s is UIWindowScene && s != scene)) return;
         pad.SetWindowVisible(false);
         statusItem?.Update();
-        if (statusItem is null || !pad.KeepsRunningInBackground) Quit();
+        if (statusItem is null || !pad.HidesToTray) Quit();
     }
 
     public static void Terminating()

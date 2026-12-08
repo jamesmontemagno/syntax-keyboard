@@ -5,6 +5,7 @@
 @inject IHidProvider Provider
 @inject ProfileLibrary Library
 @inject PadController Pad
+@inject KeycapStore Caps
 @inject ILogger<Home> Logger
 
 <PageTitle>Syntax Keyboard</PageTitle>
@@ -122,13 +123,14 @@
             }
             else
             {
-                <div class="editor-heading"><span class="selected-legend">@selected.Legend</span><div><h2>@selected.Name</h2><p>@(selected.IsEncoder ? "Encoder action" : $"Matrix {selected.Index}")</p></div></div>
+                <div class="editor-heading"><span class="selected-legend">@SelectedLegend</span><div><h2>@selected.Name</h2><p>@(selected.IsEncoder ? "Encoder action" : $"Matrix {selected.Index}")</p></div></div>
                 <div class="current-action"><span>On the pad</span><strong>@DescribeControl(selected)</strong></div>
                 <ActionFields Draft="draft" Disabled="@(busy || !CanWrite)" Changed="DraftChanged" />
                 <div class="editor-footer">
                     <p>@(dirty ? "Unsaved change - only in this editor" : "No pending changes")</p>
                     <div><button disabled="@(busy || !dirty)" @onclick="CancelEdit">Cancel</button><button class="primary" disabled="@(busy || !dirty || !CanWrite || draft.Kind == "preserve" || draft.Problem is not null)" @onclick="Apply">Apply to pad</button></div>
                 </div>
+                @if (Keycaps.IsKey(selected)) { <KeycapEditor Key="selected" /> }
             }
         </aside>
     </section>
@@ -173,6 +175,7 @@
         Pad.KeysChanged += OnKeys;
         Pad.Notice += OnNotice;
         Pad.WindowVisibilityChanged += OnWindowVisibilityChanged;
+        Caps.Changed += OnCapsChanged;
         if (Pad.Preferences.ConnectAutomatically)
             message = "Plug in your pad with a USB cable and it connects automatically. Your keyboard keeps its settings when this app is closed.";
         if (Pad.StartupProblem is { } problem) { error = true; message = problem; }
@@ -180,6 +183,8 @@
     }
 
     private void OnPadChanged() => _ = InvokeAsync(SyncFromPad);
+    private void OnCapsChanged() => _ = InvokeAsync(StateHasChanged);
+    private string SelectedLegend => selected is null ? "" : Caps.Resolve(selected).Legend is { Length: > 0 } legend ? PadBoard.Face(legend) : "Blank";
 
     // Adopts connections and slot changes made in the background or from the tray.
     private async Task SyncFromPad()
@@ -501,6 +506,7 @@
         Pad.KeysChanged -= OnKeys;
         Pad.Notice -= OnNotice;
         Pad.WindowVisibilityChanged -= OnWindowVisibilityChanged;
+        Caps.Changed -= OnCapsChanged;
         dirty = false;
         Pad.WatchFocusedApp = false;
         lightingPreviewCountdownCancellation?.Cancel();

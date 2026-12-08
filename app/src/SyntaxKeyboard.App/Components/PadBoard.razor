@@ -1,6 +1,7 @@
 @inherits LightBoundComponent
 @using System.Globalization
 @using SyntaxKeyboard.Core
+@inject KeycapStore Caps
 
 <div @ref="Host" class="pad-stage @(Overlay is null ? "" : "offline") @(Interactive ? "" : "static")"
      role="@(Interactive ? "group" : null)" aria-label="@(Interactive ? "Syntax W909 control layout" : null)" aria-hidden="@(Interactive ? null : "true")">
@@ -24,24 +25,29 @@
         @foreach (var slot in KeySlots)
         {
             var control = slot.Control;
+            var (legend, color) = Caps.Resolve(control);
+            var custom = Caps.IsCustom(control);
+            var capClass = $"keycap {(Keycaps.Shipped.Contains(color) ? color : "custom")}";
+            var legendClass = $"cap-legend {(Keycaps.LegendLength(legend) > 1 ? "word" : "")} {(Keycaps.LegendLength(legend) > 5 && slot.W < 2 ? "long" : "")}";
+            var capLabel = custom ? $"{control.Name} ({(legend.Length == 0 ? "blank" : legend)} keycap)" : control.Name;
             <div class="key-cell" data-led="@control.Index" style="@Box(slot.X - slot.W / 2, slot.Y - 0.5, slot.W, 1)">
                 @if (Interactive)
                 {
-                    <button type="button" class="keycap @control.Color @(control == Selected ? "selected" : "") @(Held?.Contains(control.Index) == true ? "held" : "")"
-                            title="@Text(control)" aria-label="@($"{control.Name}: {Text(control)}")" aria-pressed="@Pressed(control)"
+                    <button type="button" class="@capClass @(control == Selected ? "selected" : "") @(Held?.Contains(control.Index) == true ? "held" : "")" style="@CapStyle(color)"
+                            title="@Text(control)" aria-label="@($"{capLabel}: {Text(control)}")" aria-pressed="@Pressed(control)"
                             disabled="@IsDisabled(control)" @onclick="() => Pick(control)">
-                        <span class="cap-legend @(control.Legend.Length > 1 ? "word" : "")" aria-hidden="true">@Face(control)</span>
-                        @if (!string.Equals(control.Legend, Text(control), StringComparison.OrdinalIgnoreCase)) { <span class="cap-action">@Text(control)</span> }
+                        <span class="@legendClass" aria-hidden="true">@Face(legend)</span>
+                        @if (!string.Equals(legend, Text(control), StringComparison.OrdinalIgnoreCase)) { <span class="cap-action">@Text(control)</span> }
                     </button>
                 }
                 else
                 {
-                    <div class="keycap @control.Color"><span class="cap-legend @(control.Legend.Length > 1 ? "word" : "")">@Face(control)</span></div>
+                    <div class="@capClass" style="@CapStyle(color)"><span class="@legendClass">@Face(legend)</span></div>
                 }
             </div>
         }
 
-        @{ var knob = Control.All.Single(c => c.Index == 2 && !c.IsEncoder); }
+        @{ var knob = Control.All.Single(c => c.Index == 34); }
         <div class="knob" style="@Box(1.2 - 0.74, 1.75 - 0.74, 1.48, 1.48)">
             @if (Interactive)
             {
@@ -88,6 +94,15 @@
 
         <div class="pad-lip">
             <img src="syntax-wordmark.svg" alt="" />
+            @if (Interactive)
+            {
+                <button type="button" class="chip lip-chip @(RgbSwitch == Selected ? "selected" : "") @(Held?.Contains(RgbSwitch.Index) == true ? "held" : "")"
+                        title="@($"Underside switch: {Text(RgbSwitch)}")" aria-label="@($"{RgbSwitch.Name} (underside): {Text(RgbSwitch)}")" aria-pressed="@Pressed(RgbSwitch)"
+                        disabled="@IsDisabled(RgbSwitch)" @onclick="() => Pick(RgbSwitch)">
+                    <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="3.5" width="9" height="5" rx="2.5" /><circle cx="8" cy="6" r="1.2" /></svg>
+                    <span class="chip-text"><strong>Underside RGB switch</strong><small>@Text(RgbSwitch)</small></span>
+                </button>
+            }
             @if (!string.IsNullOrEmpty(Status)) { <span>@Status</span> }
         </div>
     </div>
@@ -100,6 +115,7 @@
     private const double JoyX = 7.325, JoyY = 4.15, JoySize = 1.2;
     private static readonly (Control Control, double X, double Y, double W)[] KeySlots = BuildSlots();
     private static readonly Control[] Encoders = Control.All.Where(c => c.IsEncoder).ToArray();
+    private static readonly Control RgbSwitch = Control.All.Single(c => c.Index == 2 && !c.IsEncoder);
     private static readonly (Control, string)[] JoystickArrows =
         [(Joystick(74), "up"), (Joystick(50), "left"), (Joystick(58), "right"), (Joystick(66), "down")];
 
@@ -128,10 +144,26 @@
 
     private string Text(Control control) => Describe?.Invoke(control) ?? "";
     // The printed legend, with the typographic minus and the pad's raised dot.
-    private static string Face(Control control) => control.Legend switch { "-" => "\u2212", "." => "\u2022", var legend => legend };
+    public static string Face(string legend) => legend switch { "-" => "\u2212", "." => "\u2022", _ => legend };
+    // Shipped colors come from app.css; any other cap color is painted inline.
+    public static string? CapStyle(string color)
+    {
+        if (Keycaps.Shipped.Contains(color)) return null;
+        var paint = Keycaps.Paint(color);
+        return $"--cap-face:{paint.Base};--cap-lip:{Keycaps.Shade(paint.Base, .45)};--cap-ink:{paint.Ink}";
+    }
     private bool IsDisabled(Control control) => Disabled?.Invoke(control) ?? false;
     private string Pressed(Control control) => (control == Selected).ToString().ToLowerInvariant();
     private Task Pick(Control control) => OnSelect.InvokeAsync(control);
+
+    protected override Task OnInitializedAsync()
+    {
+        Caps.Changed += OnCapsChanged;
+        return Caps.LoadAsync();
+    }
+
+    private void OnCapsChanged() => _ = InvokeAsync(StateHasChanged);
+    protected override void OnReleased() => Caps.Changed -= OnCapsChanged;
 
     private static string Pct(double value) => value.ToString("0.####", CultureInfo.InvariantCulture) + "%";
     private static string Box(double x, double y, double w, double h) =>

@@ -19,9 +19,10 @@ before publishing. No Mac hardware support is implied by these workflows.
 
 ## Included
 
-- An accurate flat pad editor for the 15 main keys, knob press/turns and joystick press/directions.
+- An accurate flat pad editor for the 15 main keys, knob press/turns, joystick press/directions and the small RGB switch on the pad's underside (factory: LED mode cycle).
+- Custom keycaps: your own legend and color for each of the 15 keys, shown on the on-screen pad only.
 - Keyboard keys, modifier shortcuts, typed text (US layout), media/system/device actions, and disabling a control, matching the browser configurator's action types. Shortcuts and text can repeat up to 255 times.
-- Both onboard profiles, with explicit switching of the pad's active profile.
+- Both onboard profiles, with explicit switching of the pad's active profile. The app follows slot changes made with the pad's own profile keys.
 - Local drafts, explicit Apply, recovery snapshots and exact read-back verification.
 - Native vendor input reports for held-key feedback and optional press-to-select.
 - A clearly labelled demo that never opens the physical keyboard.
@@ -50,7 +51,9 @@ To customize a starter, create a profile from it in Gallery and edit its control
 
 ## Lighting gallery
 
-Open **Lighting** to browse the W909's built-in firmware effects, adjust brightness, speed and the seven-color RGB palette, then save reusable presets locally. The on-screen animation is illustrative; the keyboard renders the actual firmware effect. Selecting and editing presets never changes the pad.
+Open **Lighting** to browse the W909's built-in firmware effects, adjust brightness, speed, direction (for effects that travel across the pad) and the seven-color RGB palette, then save reusable presets locally. The on-screen animation is illustrative; the keyboard renders the actual firmware effect. Selecting and editing presets never changes the pad.
+
+Each effect record is `[speed, direction, brightness, color mask, 7 × R,G,B]`, with brightness inverted on the wire (0 is brightest), as found in syntaxfm/keyboard#12. Earlier builds of this app wrote brightness into the speed byte and speed into the direction byte. The firmware doesn't run a flowing effect whose direction isn't 0 or 1, which is why themed presets such as Code blue, Copilot violet, Sunset and Ember didn't work on the pad. The built-in presets are corrected. Custom presets saved by those builds are written with a forward direction so they run, but their brightness and speed may need setting again and re-saving.
 
 A saved profile can carry one lighting preset. Attach or remove it in Lighting; this changes only the local profile. Loading a profile with an attachment applies its lighting to the selected onboard slot, while profiles without an attachment preserve that slot's current lighting. Saved presets and profile attachments are local library data, not part of version-1 device backups.
 
@@ -64,6 +67,8 @@ Windows rules match exact process names, case-insensitively (`Code.exe` and `Cod
 
 Switching is **off by default**. Check **Automatically switch onboard slots** and save to authorize automatic slot-switch writes. The setting and rules persist in app-data `AppSwitching.json`. A focused app must stay unchanged for one second before a switch. Already-active destinations are skipped. Automation waits while device work is running, editor drafts exist, the pad needs reloading, firmware is unacknowledged, or the connection is absent/read-only. Switches use the existing serialized, backed-up and verified profile-switch operation; mappings, macros, lighting and sleep are not rewritten.
 
+Pressing a profile key on the pad itself (factory: the knob press cycles slots) is followed: once the pad settles, the app reads the active slot, shows it and pauses automation until you **Resume**, so your choice sticks. If an edit is unsaved, nothing is reloaded; the app warns once that the pad is on another slot and you cancel the edit or switch the pad back before applying. During an on-pad lighting preview, following waits until the preview is restored.
+
 When the pad is unplugged, automation waits and switches again once a writable USB connection is back. A switch error or a focused-app detection failure pauses automation without retry. Reconnect or reload as appropriate, then explicitly **Resume**. You can also pause it yourself. Demo mode can exercise rules without touching physical hardware.
 
 ### Tray, menu bar and startup
@@ -71,7 +76,8 @@ When the pad is unplugged, automation waits and switches again once a writable U
 The **Tray & startup** card (**Menu bar & startup** on Mac) on the App switching page applies immediately:
 
 - **Keep running in the system tray / menu bar when the window is closed** (on by default) only takes effect while automatic switching is on. Closing the window then hides it and monitoring continues. The tray icon is a yellow `1` or `2` for the active onboard slot, gray while automation is paused, and an outlined dash with no pad connected; the Mac menu bar item shows the slot number, "paused", or a dash. Both offer the pad status, **Pause/Resume automatic switching**, **Use onboard slot 1/2**, **Open Syntax Keyboard** and **Quit**. Picking a slot there pauses automation until you resume it, so your choice sticks. Slot picks are refused while an edit is unsaved or the connection isn't a writable USB one. With switching off, or with this setting off, closing the window quits the app as before.
-- **Launch at login** is off by default. Store (MSIX) builds use the package's `StartupTask`. Unpackaged development builds write the per-user `HKCU\...\CurrentVersion\Run` value `SyntaxKeyboard`. Mac uses `SMAppService.mainApp` (macOS 13+) and opens the window at login. Windows login starts pass `--background`, so the app starts hidden in the tray when switching and keep-running are on; otherwise the window opens. If the startup entry is turned off in Task Manager or Windows Settings, the checkbox is disabled and **Open Startup apps settings** takes you there. On Mac, an entry awaiting approval in Login Items shows **Open Login Items settings**.
+- **Always hide to the system tray** (**Always keep running in the menu bar** on Mac) is off by default. When on, the tray icon or menu bar item stays available even with automatic switching off. On Windows, minimizing or closing the window hides it to the tray instead of the taskbar; on Mac, closing the window keeps the app in the menu bar. Quit from the tray icon or menu bar item. Login starts with this on stay hidden too.
+- **Launch at login** is off by default. Store (MSIX) builds use the package's `StartupTask`. Unpackaged development builds write the per-user `HKCU\...\CurrentVersion\Run` value `SyntaxKeyboard`. Mac uses `SMAppService.mainApp` (macOS 13+) and opens the window at login. Windows login starts pass `--background`, so the app starts hidden in the tray when switching and keep-running are on, or when always-hide is on; otherwise the window opens. If the startup entry is turned off in Task Manager or Windows Settings, the checkbox is disabled and **Open Startup apps settings** takes you there. On Mac, an entry awaiting approval in Login Items shows **Open Login Items settings**.
 - **Connect automatically over USB** (on by default) scans every few seconds for a cable-connected pad, connects and reads its settings without changing anything, and reconnects after an unplug. Choosing **Disconnect** pauses this until you connect again or turn the setting back on. The 2.4G receiver never connects automatically.
 
 The app is single-instance. Launching it again brings the existing window forward, and a second `--background` launch exits quietly. Preferences are stored in app-data `Preferences.json`.
@@ -83,6 +89,14 @@ Windows detection, the tray, launch at login (Run key) and single-instance behav
 The editor's action types match the browser configurator: **Key**, **Shortcut**, **Type text**, **Media & more** and **Disable**. Shortcuts and typed text are stored in the active profile's 16 macro slots and can repeat 1-255 times. Typed text uses the US keyboard layout (letters, digits, symbols, space, Tab and Enter) with a 1-1000 ms delay between keys, and is limited to the 508 bytes of macro data a slot holds. The editor shows how much of that the text uses. When a key stops using a macro slot that nothing else references, the slot is cleared, as the browser configurator does. Macros the editor can't recognize (mouse events, mixed sequences) are shown as "Keep as is" and preserved unless you choose another action. Encoder turns only take direct actions.
 
 Advanced macro recording, power editing, restore/reset and 3D are not included yet. Existing complex macros and unfamiliar actions are preserved, not reinterpreted or cleared. OS support determines what media, launcher and system usages actually do.
+
+The knob press is matrix index 34 (factory: cycle profiles) and the underside RGB switch is index 2, as confirmed in syntaxfm/keyboard#7. Layouts saved by earlier builds of this app kept the knob press at index 2, so that action now shows on the RGB switch; reassign it in Profiles if needed.
+
+## Keycaps
+
+Select one of the 15 keys on the Keyboard tab and use **Keycap** below the editor to change how it looks in the app, as in the browser configurator (syntaxfm/keyboard#9). Type a legend of up to eight characters (it can be blank), pick one of the spare caps (Syntax., SHIP IT!, Escape and the letter caps) or choose a color from the swatches or **Any color**. Text switches between dark and light ink to stay readable. **Reset to the factory keycap** removes the customization.
+
+Keycaps are display only: they apply to every profile, are never written to the pad and are saved in app-data `Keycaps.json`. The knob, joystick and RGB switch can't be changed. Recovery backups include them in a `keycaps` field the browser configurator understands.
 
 ## Windows
 
@@ -119,11 +133,11 @@ Required Mac acceptance: discover the correct vendor interface, read firmware/pr
 
 ## Saving and recovery
 
-Only Apply, Load into Profile, a profile-switch button, a tray/menu bar slot pick or explicitly enabled app-switching rules change configuration. Selecting controls, editing fields, saving a local profile and scanning do not. Connecting, including automatic connection, reads settings and captures originals; previously enabled automation can then select a slot. Profile switching changes what the pad actually uses. Pressing a mapped profile-switch key outside the editor can invalidate the loaded state; reload before applying.
+Only Apply, Load into Profile, a profile-switch button, a tray/menu bar slot pick or explicitly enabled app-switching rules change configuration. Selecting controls, editing fields, saving a local profile and scanning do not. Connecting, including automatic connection, reads settings and captures originals; previously enabled automation can then select a slot. Profile switching changes what the pad actually uses. Pressing a profile key on the pad is followed as described under App switching; other changes made outside the app (such as the browser configurator) can invalidate the loaded state, so reload before applying.
 
 Before each mutation, the app reads a fresh profile and saves a backup beneath its per-user app-data `Backups` directory. This includes direct lighting Apply, temporary preview and restoration, as well as profile loads that have an attached lighting preset. **Device & recovery** shows the path and provides export/copy actions. These files can contain private macro text; keep them local and do not attach them to public issues. Failed backup creation blocks writing. Partial backup files use a `.partial` suffix and are never presented as completed backups.
 
-Backups use `{"format":"w909-backup","version":1,...}` and can be restored using the browser configurator. This release intentionally has no full-profile restore/reset UI.
+Backups use `{"format":"w909-backup","version":1,...}`, plus your display-only `keycaps`, and can be restored using the browser configurator. This release intentionally has no full-profile restore/reset UI.
 
 Macro shortcuts use at most 16 slots per profile. Shared and orphaned macro data is not overwritten; encoder turns cannot run shortcuts. The app verifies stored bytes, but the firmware provides no atomic transaction or write acknowledgement. On disconnect, verification error or profile conflict, stop and reload. Unknown-delivery writes are never automatically retried and pending drafts are never replayed on reconnection.
 

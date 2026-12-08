@@ -5,6 +5,18 @@ public sealed record DeviceAction(string Name, string Group, byte[] Bytes);
 
 public static partial class ActionCatalog
 {
+    // The profile a key action switches the pad to when pressed (next, previous, cycle or a fixed profile), or null.
+    public static byte? ProfileAfter(ReadOnlySpan<byte> value, byte current)
+    {
+        if (value.Length < 3 || value[0] != 9) return null;
+        return value[1] switch
+        {
+            1 or 2 or 3 => (byte)(1 - Math.Min(current, (byte)1)), // two profiles, so next, previous and cycle all wrap
+            4 when value[2] <= 1 => value[2],
+            _ => null
+        };
+    }
+
     public static string Describe(byte[] value)
     {
         if (value.All(b => b == 0)) return "Disabled";
