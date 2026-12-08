@@ -1,0 +1,248 @@
+@using SyntaxKeyboard.Core
+@using Microsoft.Extensions.Logging
+@inject ProfileLibrary Library
+@inject ILogger<ProfileLibraryPanel> Logger
+
+<section class="library-panel" aria-label="@(Gallery ? "Preset gallery" : "Saved profiles")" aria-busy="@Working">
+    <div class="library-title">
+        <h2>@(Gallery ? "Find your next setup." : "Your profiles. No limit of two.")</h2>
+        <p>@(Gallery ? "Start with a recommended layout. Add it to your collection or apply it to a saved profile." : "Create as many profiles as you need. Only the pad's onboard storage is limited to two slots.")</p>
+    </div>
+    <div class="library-content">
+        <div class="library-list">
+            @if (Gallery)
+            {
+                <div class="library-heading"><h3>Starter profiles</h3><select aria-label="Preset operating system" @bind="platform" @bind:after="ClearPreview" disabled="@Working">
+                    <option>Windows</option><option>macOS</option>
+                </select></div>
+                @foreach (var preset in PresetGallery.All.Where(p => p.Platform == platform || p.Platform == "Any").Concat(localProfiles.Where(p => p.IsOriginal && p.Id != PresetGallery.Factory.Id)))
+                {
+                    <button class="library-item @(preview == preset ? "chosen" : "")" disabled="@Working" @onclick="() => Preview(preset)">
+                        <strong>@preset.Name</strong><small>@(preset.IsOriginal ? "Preserved original" : preset.RequiresSetup ? "Custom bindings required" : "Default app shortcuts") / @preset.Platform</small>
+                    </button>
+                }
+            }
+            else
+            {
+                <div class="library-heading"><h3>Saved on this computer (@localProfiles.Count)</h3><button @onclick="RefreshAsync" disabled="@Working">Refresh</button></div>
+                @if (localProfiles.Count == 0) { <p class="hint">Your collection starts here. Create a profile below or choose a starter in Gallery.</p> }
+                @foreach (var local in localProfiles)
+                {
+                    <button class="library-item @(preview?.Id == local.Id ? "chosen" : "")" disabled="@Working" @onclick="() => Preview(local)">
+                        <strong>@local.Name</strong><small>@(local.IsOriginal ? "Preserved original" : "Saved locally") / @local.Platform</small>
+                    </button>
+                }
+                <div class="save-layout">
+                    <label for="profile-name">New profile name</label>
+                    <input id="profile-name" type="text" maxlength="80" placeholder="e.g. My editing setup" @bind="name" @bind:event="oninput" disabled="@Working" />
+                    <button disabled="@(Working || string.IsNullOrWhiteSpace(name))" @onclick="CreateDefault">Create profile</button>
+                    <button disabled="@(Working || !Connected || HasDraft || string.IsNullOrWhiteSpace(name))" @onclick="() => SaveLayout.InvokeAsync(name)">Save pad as new profile</button>
+                    <p class="hint">New profiles start with the pad's factory mappings. Creating or saving here never changes the pad.</p>
+                </div>
+            }
+        </div>
+        <div class="layout-preview">
+            @if (preview is null)
+            {
+                <h3>@(Gallery ? "Choose a starter." : "A setup for every workflow.")</h3>
+                <p>@(Gallery ? "Preview its mappings, then create a new profile or choose one of your saved profiles to update. No connection required." : "Select a saved profile to preview it and load it onto the pad. Your library stays on this computer, independent of the two onboard slots.")</p>
+                <p class="hint">Use App switching to select onboard slots automatically. Saved profiles are only loaded explicitly. First-seen originals appear as each slot is read; the app never switches just to capture one.</p>
+            }
+            else
+            {
+                <div class="preview-heading"><div><h3>@preview.Name</h3><p>@preview.Platform / @preview.Mappings.Count(m => m.Macro is not null) macro mappings</p></div>
+                    <span class="local-badge">@(preview.RequiresSetup ? "Setup required" : "Mapping preview")</span></div>
+                <p>@preview.Description</p>
+                <p class="hint">Lighting: @(preview.Lighting is null ? "Keep the selected onboard slot's current lighting." : $"{preview.Lighting.Name} · {LightingScene.Modes[preview.Lighting.Mode]}")</p>
+                @if (preview.Source is { } source)
+                {
+                    <p class="hint">Shortcut reference: <a href="@source" @onclick="() => OpenReference(source)" @onclick:preventDefault>Official documentation</a></p>
+                }
+                <div class="mapping-table">
+                    <table><thead><tr><th>Control</th><th>Purpose</th><th>Assignment</th></tr></thead><tbody>
+                        @foreach (var mapping in preview.Mappings)
+                        {
+                            <tr><th scope="row">@mapping.Control.Name</th><td>@mapping.Label</td><td>@mapping.Summary</td></tr>
+                        }
+                    </tbody></table>
+                </div>
+                @if (Gallery)
+                {
+                    <div class="save-layout gallery-destination">
+                        <label for="gallery-target">Apply this starter to</label>
+                        <select id="gallery-target" @bind="target" @bind:after="ResetReview" disabled="@Working">
+                            <option value="">Create a new profile</option>
+                            @foreach (var local in localProfiles.Where(p => !p.IsOriginal)) { <option value="@local.Id">@local.Name (@local.Platform)</option> }
+                        </select>
+                        @if (target.Length == 0)
+                        {
+                            <label for="gallery-name">New profile name</label>
+                            <input id="gallery-name" type="text" maxlength="80" @bind="name" @bind:event="oninput" disabled="@Working" />
+                        }
+                        else
+                        {
+                            <label class="check"><input type="checkbox" @bind="reviewed" disabled="@Working" /> Replace this starter's mappings in the selected saved profile. Other mappings stay unchanged.</label>
+                            <p class="hint">These shortcuts target @preview.Platform. Check that the selected profile uses the same operating system.</p>
+                        }
+                        <button class="primary" disabled="@(Working || (target.Length == 0 ? string.IsNullOrWhiteSpace(name) : !reviewed))" @onclick="SaveStarter">
+                            @(target.Length == 0 ? "Create new profile" : "Apply to saved profile")
+                        </button>
+                        <p class="hint">This updates your local library only. To use it on the pad, open Profiles and load it into an onboard slot.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="load-layout">
+                        <fieldset class="slot-picker">
+                            <legend>Load into onboard slot</legend>
+                            <div class="slot-options">
+                                @for (byte i = 0; i < 2; i++)
+                                {
+                                    var slot = i;
+                                    <label class="slot-choice @(loadSlot == slot ? "chosen" : "")">
+                                        <input type="radio" name="load-slot" checked="@(loadSlot == slot)" @onchange="() => SelectLoadSlot(slot)" disabled="@Working" />
+                                        <span>Slot @(slot + 1)</span>
+                                        @if (ActiveProfileKnown && ActiveProfile == slot) { <small>Active</small> }
+                                    </label>
+                                }
+                            </div>
+                        </fieldset>
+                        <p class="hint">@(ActiveProfileKnown && loadSlot == ActiveProfile
+                            ? "This slot is active and will remain active."
+                            : "The pad will switch to this slot before loading and leave it active.")</p>
+                        <label class="check"><input type="checkbox" @bind="reviewed" disabled="@Working" />
+                            Replace these mappings in onboard slot @(loadSlot + 1). @(preview.Lighting is null ? "Keep its current lighting" : $"Apply {preview.Lighting.Name} lighting"). Keep power settings.</label>
+                        <p class="hint">A recovery backup is saved first. Don't use the pad while loading: firmware updates are not atomic.</p>
+                        <button class="primary" disabled="@(Working || !CanWrite || HasDraft || !reviewed)" @onclick="LoadSelectedLayout">
+                            Load into onboard slot @(loadSlot + 1)
+                        </button>
+                        @if (!Connected) { <p class="hint">Connect your pad or try demo mode to load a profile.</p> }
+                        @if (HasDraft) { <p class="hint">Apply or cancel the current editor draft before loading.</p> }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+    @if (libraryError is not null) { <p role="alert" class="library-feedback library-error">@libraryError</p> }
+    @if (notice is not null) { <p role="status" class="library-feedback">@notice</p> }
+</section>
+
+@code {
+    [Parameter] public bool Gallery { get; set; }
+    [Parameter] public int RefreshToken { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool HasDraft { get; set; }
+    [Parameter] public bool Connected { get; set; }
+    [Parameter] public bool CanWrite { get; set; }
+    [Parameter] public byte ActiveProfile { get; set; }
+    [Parameter] public bool ActiveProfileKnown { get; set; }
+    [Parameter] public EventCallback<(SavedLayout Layout, byte Slot)> LoadLayout { get; set; }
+    [Parameter] public EventCallback<string> SaveLayout { get; set; }
+    private IReadOnlyList<SavedLayout> localProfiles = [];
+    private SavedLayout? preview;
+    private string platform = OperatingSystem.IsMacCatalyst() ? "macOS" : "Windows";
+    private string name = "", target = "";
+    private string? libraryError, notice;
+    private bool reviewed, saving;
+    private bool Working => Busy || saving;
+    private byte previousProfile, loadSlot;
+    private bool previousConnection, previousGallery, previousProfileKnown;
+    private int previousRefreshToken;
+    protected override Task OnInitializedAsync() => RefreshAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        if (previousGallery != Gallery) { ClearPreview(); notice = null; libraryError = null; }
+        if (previousProfile != ActiveProfile || previousConnection != Connected || previousProfileKnown != ActiveProfileKnown)
+        {
+            reviewed = false;
+            if (ActiveProfileKnown) loadSlot = ActiveProfile;
+        }
+        previousProfile = ActiveProfile;
+        previousConnection = Connected;
+        previousGallery = Gallery;
+        previousProfileKnown = ActiveProfileKnown;
+        if (previousRefreshToken != RefreshToken)
+        {
+            previousRefreshToken = RefreshToken;
+            await RefreshAsync();
+        }
+    }
+    public async Task RefreshAsync()
+    {
+        libraryError = null;
+        try
+        {
+            await Library.EnsureDefaultsAsync();
+            localProfiles = await Library.ReadAsync();
+            if (!Gallery && preview is not null) preview = localProfiles.FirstOrDefault(p => p.Id == preview.Id);
+            if (target.Length > 0 && !localProfiles.Any(p => p.Id.ToString() == target)) target = "";
+            reviewed = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.LogError(ex, "Local profile library could not be read");
+            libraryError = ex.Message;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+    private void ClearPreview() { preview = null; reviewed = false; target = ""; }
+    private void ResetReview() => reviewed = false;
+    private void SelectLoadSlot(byte slot)
+    {
+        if (loadSlot == slot) return;
+        loadSlot = slot;
+        reviewed = false;
+    }
+    private Task LoadSelectedLayout() => preview is null
+        ? throw new InvalidOperationException("Choose a profile first.")
+        : LoadLayout.InvokeAsync((preview, loadSlot));
+    private void Preview(SavedLayout layout)
+    {
+        preview = layout; reviewed = false; notice = null;
+        if (Gallery) name = layout.IsOriginal ? $"{layout.Name} copy" : layout.Name;
+    }
+    private Task CreateDefault() => Save(async () =>
+    {
+        var layout = SavedLayout.Capture(ActionCatalog.Factory(), name, platform);
+        await Library.SaveNewAsync(layout);
+        return layout;
+    });
+    private Task SaveStarter() => Save(async () =>
+    {
+        if (preview is null) throw new InvalidOperationException("Choose a starter first.");
+        if (target.Length == 0) return await Library.CreateFromAsync(preview, name, platform);
+        if (!reviewed || !Guid.TryParse(target, out var id)) throw new InvalidOperationException("Choose and review a saved profile first.");
+        return await Library.ApplyToAsync(id, preview);
+    });
+    private async Task Save(Func<Task<SavedLayout>> action)
+    {
+        if (Working) return;
+        saving = true; notice = null; libraryError = null;
+        try
+        {
+            var saved = await action();
+            await RefreshAsync();
+            if (!Gallery) preview = saved;
+            reviewed = false;
+            notice = $"Saved \"{saved.Name}\" on this computer. The pad has not changed.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Saving local profile failed");
+            libraryError = ex.Message;
+        }
+        finally { saving = false; }
+    }
+    private async Task OpenReference(string source)
+    {
+        try
+        {
+            if (!await Launcher.Default.OpenAsync(new Uri(source))) throw new IOException("No browser could open the shortcut reference.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Opening profile reference failed");
+            libraryError = ex.Message;
+        }
+    }
+}

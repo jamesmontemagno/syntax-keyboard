@@ -82,6 +82,8 @@ The vendor software is copyrighted and is **not** included in this repository.
 
 ## Open questions
 
+- **Windows native write check (firmware 2.3.0400, Profile 1):** a temporary Key 1 (index 40) → F24 mapping was read back, then the original four bytes were restored and verified. After the first run, a full comparison found that unused **matrix index 15** had changed from `00 00 00 00` to `09 03 00 00` (Profile cycle, the same value as hidden index 34). Only Key 1 was written: one cmd `04` packet at address 160, length 4. The desktop app was open during that run, so the cause is unknown. A direct write of `00 00 00 00` to index 15 had no effect: it still read `09 03 00 00` immediately and after a delay. The firmware appears to manage that record. A strict rerun with the desktop app closed then passed. After the F24 write, only index 40 differed. After the restore, all 80 key records, both knob tables, all 16 macro slots, lighting and sleep were byte-identical. Physical output and unplug persistence were not checked.
+
 - **Knob table 1** (factory: LED brightness −/+): exists in memory, but it's not triggered by turning while pressed. Trigger unknown.
   Likely the Fn layer: key bank 1 looks like an Fn layer too, and no key is Fn (`0c 01`) at the factory. Untested: set a key
   to Fn, hold it and turn the knob; the LED brightness should change.

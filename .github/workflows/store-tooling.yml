@@ -1,0 +1,71 @@
+name: Store tooling and assets
+on:
+  pull_request:
+    paths: ['app/**', '.github/workflows/store-tooling.yml', '.github/workflows/maui-*.yml']
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/store-tooling.yml', '.github/workflows/maui-*.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: app/global.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test release safety guards (no Store credentials)
+        run: python -m unittest discover -s app/tools/store -p test_release.py -v
+      - name: Test Store identity injection against a disposable manifest
+        shell: pwsh
+        run: ./app/tools/store/test_windows_identity.ps1
+      - name: Restore declared asset dependencies
+        run: |
+          python -m pip install -r app/tools/store/requirements.txt
+          npm ci --prefix app/tools/store --ignore-scripts
+      - name: Generate branded listing artwork
+        run: python app/tools/store/generate_assets.py
+      - name: Compile real-component screenshot host
+        working-directory: app
+        run: dotnet build tools/StorePreview -c Release
+      - name: Start isolated, hardware-free fixture host
+        shell: pwsh
+        run: |
+          $env:SYNTAX_PREVIEW_DATA = Join-Path $env:RUNNER_TEMP "syntax-preview-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $server = Start-Process dotnet -ArgumentList 'app/tools/StorePreview/bin/Release/net11.0/StorePreview.dll','--urls','http://127.0.0.1:8918' -PassThru
+          "PREVIEW_PID=$($server.Id)" >> $env:GITHUB_ENV
+          $ready = $false
+          foreach ($attempt in 1..60) {
+            if ($server.HasExited) { throw 'The preview host exited before readiness.' }
+            try {
+              $response = Invoke-WebRequest http://127.0.0.1:8918 -TimeoutSec 2
+              if ($response.StatusCode -eq 200) { $ready = $true; break }
+            } catch [System.Net.Http.HttpRequestException] {
+              Write-Host "Waiting for screenshot host ($attempt/60)."
+            }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $ready) { throw 'Screenshot host did not become ready.' }
+      - name: Capture actual shared UI (not native platform evidence)
+        run: node app/tools/store/capture.mjs
+      - name: Check committed listing artwork remains reproducible
+        run: git diff --exit-code -- app/store/assets/windows/*.png app/store/assets/macos/*.png app/store/assets/manifest.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: store-artwork-and-shared-ui-previews
+          path: app/store/assets/
+          if-no-files-found: error
+      - name: Stop only this job's screenshot host
+        if: always() && env.PREVIEW_PID != ''
+        shell: pwsh
+        run: Stop-Process -Id ([int]$env:PREVIEW_PID) -ErrorAction Stop

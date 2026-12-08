@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>SyntaxKeyboard.App</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SyntaxKeyboard.Core\SyntaxKeyboard.Core.csproj" />
+    <Content Include="..\..\src\SyntaxKeyboard.App\Components\**\*.razor" Exclude="..\..\src\SyntaxKeyboard.App\Components\Routes.razor" Link="Components\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="..\..\src\SyntaxKeyboard.App\wwwroot\app.css" Link="wwwroot\app.css" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\SyntaxKeyboard.App\wwwroot\syntax-wordmark.svg" Link="wwwroot\syntax-wordmark.svg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\SyntaxKeyboard.App\wwwroot\lightsim.js" Link="wwwroot\lightsim.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\SyntaxKeyboard.App\wwwroot\padlights.js" Link="wwwroot\padlights.js" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\src\SyntaxKeyboard.App\Components\**\*.cs" Link="Components\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,16 @@
+{
+  "source": "Actual shipped Razor components in StorePreview; Edge on Windows; demo transport; no hardware.",
+  "native": false,
+  "releaseReady": false,
+  "limitation": "Shared UI previews, not native Windows/Mac captures. Replace with each OS capture before store submission.",
+  "width": 1440,
+  "height": 900,
+  "screenshots": [
+    "01-keyboard.png",
+    "02-profiles.png",
+    "03-gallery-windows.png",
+    "03-gallery-macos.png",
+    "04-lighting.png",
+    "05-app-switching.png"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "source": "Native Windows MAUI app (Release, win-x64) window captured with PrintWindow; demo transport; fresh app data; no hardware.",
+  "native": true,
+  "platform": "windows",
+  "screenshots": {
+    "01-keyboard.png": "1920x1080",
+    "03-gallery.png": "1920x1080",
+    "02-profiles.png": "1920x1080",
+    "04-lighting.png": "1920x1080",
+    "05-app-switching.png": "1920x1080"
+  }
+}

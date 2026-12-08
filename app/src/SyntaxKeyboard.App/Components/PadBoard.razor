@@ -1,0 +1,135 @@
+@inherits LightBoundComponent
+@using System.Globalization
+@using SyntaxKeyboard.Core
+
+<div @ref="Host" class="pad-stage @(Overlay is null ? "" : "offline") @(Interactive ? "" : "static")"
+     role="@(Interactive ? "group" : null)" aria-label="@(Interactive ? "Syntax W909 control layout" : null)" aria-hidden="@(Interactive ? null : "true")">
+    <div class="pad-case"></div>
+    <div class="pad-layer">
+        <div class="pad-top" style="@Box(0.5, 0.3, 4.3, 0.66)">
+            @if (Interactive)
+            {
+                @foreach (var control in Encoders)
+                {
+                    <button class="chip @(control == Selected ? "selected" : "")" type="button" title="@Text(control)" aria-label="@($"{control.Name}: {Text(control)}")" aria-pressed="@Pressed(control)"
+                            disabled="@IsDisabled(control)" @onclick="() => Pick(control)">
+                        <svg viewBox="0 0 12 12" aria-hidden="true" class="@(control.Legend == "LEFT" ? "turn-left" : "turn-right")"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+                        <span class="chip-text"><strong>Turn @control.Legend.ToLowerInvariant()</strong><small>@Text(control)</small></span>
+                    </button>
+                }
+            }
+        </div>
+        <div class="pad-badge" style="@Box(5.6, 0.3, 2.6, 0.66)"><span>W909</span><small>15 keys. Endless possibilities.</small></div>
+
+        @foreach (var slot in KeySlots)
+        {
+            var control = slot.Control;
+            <div class="key-cell" data-led="@control.Index" style="@Box(slot.X - slot.W / 2, slot.Y - 0.5, slot.W, 1)">
+                @if (Interactive)
+                {
+                    <button type="button" class="keycap @control.Color @(control == Selected ? "selected" : "") @(Held?.Contains(control.Index) == true ? "held" : "")"
+                            title="@Text(control)" aria-label="@($"{control.Name}: {Text(control)}")" aria-pressed="@Pressed(control)"
+                            disabled="@IsDisabled(control)" @onclick="() => Pick(control)">
+                        @if (!string.Equals(control.Legend, Text(control), StringComparison.OrdinalIgnoreCase)) { <span class="cap-legend">@control.Legend</span> }
+                        <span class="cap-action">@Text(control)</span>
+                    </button>
+                }
+                else
+                {
+                    <div class="keycap @control.Color"><span class="cap-legend">@control.Legend</span></div>
+                }
+            </div>
+        }
+
+        @{ var knob = Control.All.Single(c => c.Index == 2 && !c.IsEncoder); }
+        <div class="knob" style="@Box(1.2 - 0.74, 1.75 - 0.74, 1.48, 1.48)">
+            @if (Interactive)
+            {
+                <button type="button" class="keycap orange knob-cap @(knob == Selected ? "selected" : "") @(Held?.Contains(knob.Index) == true ? "held" : "")"
+                        title="@Text(knob)" aria-label="@($"{knob.Name}: {Text(knob)}")" aria-pressed="@Pressed(knob)"
+                        disabled="@IsDisabled(knob)" @onclick="() => Pick(knob)">
+                    <span class="cap-legend">PRESS</span>
+                    <span class="cap-action">@Text(knob)</span>
+                </button>
+            }
+            else
+            {
+                <div class="keycap orange knob-cap"><span class="cap-legend">PRESS</span></div>
+            }
+        </div>
+
+        <div class="joystick" style="@Box(7.45 - 0.75, 4.15 - 0.75, 1.5, 1.5)" role="@(Interactive ? "group" : null)" aria-label="@(Interactive ? "Joystick" : null)">
+            <div class="joy-ring"></div>
+            @foreach (var (control, direction) in JoystickArrows)
+            {
+                if (Interactive)
+                {
+                    <button type="button" class="joy-arrow joy-@direction @(control == Selected ? "selected" : "")" title="@Text(control)"
+                            aria-label="@($"{control.Name}: {Text(control)}")" aria-pressed="@Pressed(control)" disabled="@IsDisabled(control)" @onclick="() => Pick(control)">
+                        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4l3.5 3.5" /></svg>
+                    </button>
+                }
+                else
+                {
+                    <div class="joy-arrow joy-@direction"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4l3.5 3.5" /></svg></div>
+                }
+            }
+            @{ var press = Control.All.Single(c => c.Index == 42); }
+            @if (Interactive)
+            {
+                <button type="button" class="joy-press keycap orange @(press == Selected ? "selected" : "") @(Held?.Contains(press.Index) == true ? "held" : "")"
+                        title="@Text(press)" aria-label="@($"{press.Name}: {Text(press)}")" aria-pressed="@Pressed(press)" disabled="@IsDisabled(press)" @onclick="() => Pick(press)"></button>
+            }
+            else
+            {
+                <div class="joy-press keycap orange"></div>
+            }
+        </div>
+
+        <div class="pad-lip">
+            <img src="syntax-wordmark.svg" alt="" />
+            @if (!string.IsNullOrEmpty(Status)) { <span>@Status</span> }
+        </div>
+    </div>
+    @if (Overlay is not null) { <div class="pad-overlay">@Overlay</div> }
+</div>
+
+@code {
+    private const double PadWidth = 8.7, PadHeight = 5.7;
+    private static readonly (Control Control, double X, double Y, double W)[] KeySlots = BuildSlots();
+    private static readonly Control[] Encoders = Control.All.Where(c => c.IsEncoder).ToArray();
+    private static readonly (Control, string)[] JoystickArrows =
+        [(Joystick(74), "up"), (Joystick(50), "left"), (Joystick(58), "right"), (Joystick(66), "down")];
+
+    [Parameter] public bool Interactive { get; set; } = true;
+    [Parameter] public Control? Selected { get; set; }
+    [Parameter] public IReadOnlySet<int>? Held { get; set; }
+    [Parameter] public Func<Control, string>? Describe { get; set; }
+    [Parameter] public Func<Control, bool>? Disabled { get; set; }
+    [Parameter] public EventCallback<Control> OnSelect { get; set; }
+    [Parameter] public string? Status { get; set; }
+    [Parameter] public RenderFragment? Overlay { get; set; }
+
+    private static Control Joystick(int index) => Control.All.Single(c => c.Index == index && c.Row == 4);
+
+    // Positions in key units (1 u = one key pitch), measured from the pad and the 3D board in the browser configurator.
+    private static (Control, double, double, double)[] BuildSlots()
+    {
+        (int Index, double X, double Y, double W)[] slots =
+        [
+            (40, 2.7, 1.75, 1), (32, 3.7, 1.75, 1), (24, 4.7, 1.75, 1), (16, 5.7, 1.75, 1), (8, 6.7, 1.75, 1), (0, 7.7, 1.75, 1),
+            (41, 1.7, 2.95, 1), (33, 2.7, 2.95, 1), (25, 3.7, 2.95, 1), (17, 4.7, 2.95, 1), (9, 5.7, 2.95, 1), (1, 7.2, 2.95, 2),
+            (10, 1.95, 4.15, 1.5), (18, 3.2, 4.15, 1), (26, 5.075, 4.15, 2.75)
+        ];
+        return slots.Select(s => (Control.All.Single(c => c.Index == s.Index && !c.IsEncoder && c.Row < 3), s.X, s.Y, s.W)).ToArray();
+    }
+
+    private string Text(Control control) => Describe?.Invoke(control) ?? "";
+    private bool IsDisabled(Control control) => Disabled?.Invoke(control) ?? false;
+    private string Pressed(Control control) => (control == Selected).ToString().ToLowerInvariant();
+    private Task Pick(Control control) => OnSelect.InvokeAsync(control);
+
+    private static string Pct(double value) => value.ToString("0.####", CultureInfo.InvariantCulture) + "%";
+    private static string Box(double x, double y, double w, double h) =>
+        $"left:{Pct(x / PadWidth * 100)};top:{Pct(y / PadHeight * 100)};width:{Pct(w / PadWidth * 100)};height:{Pct(h / PadHeight * 100)}";
+}

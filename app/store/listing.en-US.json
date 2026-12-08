@@ -1,0 +1,50 @@
+{
+  "windowsListing": {
+    "name": "Syntax Keyboard Configurator",
+    "shortDescription": "Configure your Syntax W909 macro pad locally. Remap keys, keep as many desktop profiles as you need, customize RGB lighting, and optionally switch between two onboard setups as you change apps.",
+    "description": "Make your Syntax W909 macro pad work your way with a local companion for Windows.\n\nRemap the keys, joystick directions and encoder actions. Choose keyboard shortcuts, media controls and supported device actions, then review your changes before applying them. The app creates a local recovery backup and reads settings back to verify a save.\n\nBuild a library of named profiles on your PC, then choose which one to load into either of the W909's two onboard slots. Browse starter layouts for VS Code and Microsoft Teams, or customize the setup-required starter for the standalone GitHub Copilot app. Factory mappings stay available in the Gallery.\n\nExplore the keyboard's built-in RGB effects, adjust brightness, speed and color, and save reusable lighting presets. Attach a preset to a local profile or apply it to the active slot. Preview an effect on the keyboard temporarily; the app attempts to restore the previous lighting after 30 seconds.\n\nOptionally create focused-app rules to select slot 1 or 2, with a General fallback. Switching is off by default, only selects an onboard slot (it does not load a layout), and works while the configurator is open.\n\nTry the clearly labelled demo without a keyboard. No account or configurator server is required, and profile and recovery data stay on your PC.\n\nA Syntax W909 connected with a USB data cable is required to save settings to the keyboard. The 2.4 GHz receiver is read-only; Bluetooth configuration is not supported. Your local profile library is independent of the keyboard's two onboard slots.\n\nThe current editor does not create typed-text sequences or advanced macros. Existing unsupported mappings are preserved.\n\nCommunity-built using official Syntax branding with permission. The listing identifies the application's publisher. References to other products describe compatible workflows and do not imply sponsorship or endorsement.",
+    "features": [
+      "Configure your W909 locally over USB",
+      "Remap keys, joystick directions and encoder actions",
+      "Keep a local library of profiles and load either onboard slot",
+      "Explore starter layouts and customize them for your workflow",
+      "Create reusable RGB lighting presets",
+      "Optionally switch onboard slots based on the focused app",
+      "Create recovery backups and verify saved settings",
+      "Explore the keyboard-free demo"
+    ],
+    "releaseNotes": "Meet Syntax Keyboard Configurator: remap your W909, organize local profiles, explore lighting presets and optionally switch onboard slots based on the focused app."
+  },
+  "macosListing": {
+    "name": "Syntax Keyboard Configurator",
+    "subtitle": "Your W909, configured locally",
+    "promotionalText": "Remap your Syntax W909, organize local profiles, and create reusable RGB lighting presets. Optional app-based switching keeps two onboard setups close at hand.",
+    "description": "Make your Syntax W909 macro pad work your way with a local companion for Mac.\n\nRemap keys, joystick directions and encoder actions with keyboard shortcuts, media controls and supported device actions. Review your changes before applying them, then rely on a local recovery backup and read-back verification.\n\nKeep as many named profiles as you need on your Mac and choose which one to load into either of the keyboard's two onboard slots. Start with recommended VS Code and Microsoft Teams layouts, or customize the setup-required starter for the standalone GitHub Copilot app. Factory mappings remain available in the Gallery.\n\nBrowse built-in RGB firmware effects, adjust brightness, speed and color, and save reusable lighting presets. Attach a preset to a local profile or explicitly apply it to the active slot. Preview an effect on the keyboard temporarily; the app attempts to restore previous lighting after 30 seconds.\n\nFocused-app rules are optional and off by default. When enabled, they select onboard slot 1 or 2, with a General fallback. They do not load a profile from your local library and only run while the configurator is open.\n\nTry the clearly labelled demo without connecting a keyboard. No account or configurator server is required. Your profile and recovery data stay on your Mac.\n\nA Syntax W909 connected by USB data cable is required to save settings to the keyboard. The 2.4 GHz receiver is read-only; Bluetooth configuration is not supported. Your local profile library is independent of the two onboard slots.\n\nThe current editor does not create typed-text sequences or advanced macros. Existing unsupported mappings are preserved.\n\nCommunity-built using official Syntax branding with permission. The listing identifies the application's publisher. References to other products describe compatible workflows and do not imply sponsorship or endorsement.",
+    "keywords": "macro pad,shortcuts,profiles,RGB,USB,HID,workflow,remap,productivity",
+    "releaseNotes": "Meet Syntax Keyboard Configurator: configure your W909, organize local profiles, explore lighting presets and optionally switch onboard slots based on the focused app."
+  },
+  "category": {
+    "windows": "UtilitiesAndTools",
+    "macos": "public.app-category.utilities"
+  },
+  "supportUrl": "https://github.com/jamesmontemagno/syntax-keyboard/issues",
+  "proposedPrivacyUrl": "https://github.com/jamesmontemagno/syntax-keyboard/blob/main/app/store/PRIVACY.md",
+  "reviewNotes": "No sign-in or purchase is required. Choose Try demo on first launch to review the mapping editor, Profiles, Gallery, Lighting and App switching without hardware. The connection label says Demo - no hardware. The demo provider cannot open physical HID devices. Actual configuration requires a Syntax W909 over USB. Foreground-app rules are opt-in, read app identity only, do not inspect titles/content or install keyboard hooks, and stop when the app closes. The cable transport uses vendor HID collections, not a standard keyboard collection. The 2.4 GHz receiver is intentionally read-only.",
+  "screenshotCaptions": {
+    "01-keyboard.png": "Inspect and remap keys, the joystick and encoder, with explicit Apply and local recovery backups.",
+    "02-profiles.png": "Keep a local library of profiles and choose either onboard slot when loading a layout.",
+    "03-gallery.png": "Preview recommended layouts, then create a new local profile or update an existing one.",
+    "04-lighting.png": "Browse firmware effects, edit RGB palettes and save reusable lighting presets.",
+    "05-app-switching.png": "Optionally select onboard slots based on the focused app, with a General fallback."
+  },
+  "submissionBlockers": [
+    "Configure the real Partner Center / App Store Connect identities for the reserved listings.",
+    "Publish this repository and the privacy policy at a stable, public URL; confirm the proposed URLs resolve.",
+    "Provide the actual publisher copyright, review contact and required account details directly in the Store portals.",
+    "Keep publisher and endorsement claims consistent with the actual publishing arrangement; official Syntax branding use has been approved.",
+    "Capture native Mac screenshots on a Mac (tools/store/capture-native-macos.sh); native Windows screenshots are in assets/windows/screenshots.",
+    "Complete Windows App Certification Kit and Store-installed x64/ARM64 smoke checks.",
+    "Complete real-Mac builds, signing, USB/permission and foreground-app acceptance before Mac release.",
+    "Complete age/content ratings, export compliance, pricing, availability and privacy questionnaires in the Store portals."
+  ]
+}

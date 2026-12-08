@@ -7,6 +7,10 @@ The Syntax Keyboard Configurator: a WebHID configurator for the Syntax W909 macr
 The protocol reference is `device-info/PROTOCOL.md`; read it before touching device code. Sources, findings and open questions are in `device-info/README.md`.
 
 ## Layout
+- `app/`: .NET MAUI Blazor Hybrid desktop companion. See `app/README.md` for build commands and platform validation limits.
+  C# core tests run with `dotnet test app/src/SyntaxKeyboard.Core.Tests`; hardware tests are opt-in and writes require separate approval.
+  Regenerate `ActionCatalog.g.cs` with `node app/tools/generate-catalog.mjs` after changing the browser key/default tables.
+  Preserve version-1 backup compatibility and never claim Mac hardware support from Windows/mock results.
 - `web/` is the shipped app: plain HTML/CSS/JS, **no build step, no modules**. The one dependency is three.js r149,
   checked in as `web/vendor/three.min.js` (MIT, UMD build) for the 3D board. Scripts load as classic `<script>` tags in this
   order: `w909-protocol.js` → `w909-keys.js` → `w909-mock.js` → `w909-effects.js` → `app.js`. `app.js` adds

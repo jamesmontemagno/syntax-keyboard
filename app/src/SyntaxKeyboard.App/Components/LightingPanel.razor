@@ -1,0 +1,350 @@
+@using SyntaxKeyboard.Core
+@using Microsoft.Extensions.Logging
+@inject LightingLibrary LightingLibrary
+@inject ProfileLibrary ProfileLibrary
+@inject ILogger<LightingPanel> Logger
+
+<section class="library-panel lighting-panel" aria-label="Lighting gallery" aria-busy="@Busy">
+    <div class="library-title">
+        <h2>Light the way you work.</h2>
+        <p>Browse firmware effects, tune a palette, or make a preset of your own. Previewing here is offline; applying to the pad is always a separate choice.</p>
+        <p class="hint">A saved keyboard profile can carry one lighting preset. Profiles without one keep the pad's current lighting.</p>
+    </div>
+    <div class="library-content">
+        <div class="library-list">
+            <div class="library-heading"><h3>Recommended effects</h3></div>
+            @foreach (var scene in LightingGallery.All.Append(LightingGallery.FactoryDefault))
+            {
+                @SceneButton(scene, $"{LightingScene.Modes[scene.Mode]} / {(scene.IsOriginal ? "Protected factory setting" : "Firmware effect")}")
+            }
+            <div class="library-heading"><h3>Themed looks</h3></div>
+            @foreach (var scene in LightingGallery.Themes)
+            {
+                @SceneButton(scene, $"{LightingScene.Modes[scene.Mode]} / Themed look")
+            }
+            @if (savedScenes.Count > 0)
+            {
+                <div class="library-heading"><h3>Your lighting presets (@savedScenes.Count)</h3><button @onclick="RefreshAsync" disabled="@Busy">Refresh</button></div>
+                @foreach (var scene in savedScenes)
+                {
+                    @SceneButton(scene, $"{LightingScene.Modes[scene.Mode]} / Saved locally")
+                }
+                @if (preservedScenes.Count > 0)
+                {
+                    <div class="library-heading"><h3>First-seen lighting</h3></div>
+                    @foreach (var scene in preservedScenes)
+                    {
+                        @SceneButton(scene, $"{LightingScene.Modes[scene.Mode]} / Protected original")
+                    }
+                }
+            }
+        </div>
+        <div class="layout-preview">
+            @if (selected is null)
+            {
+                <h3>Choose a lighting preset.</h3>
+                <p>Each preset selects one of the W909's built-in firmware effects. The animation itself runs on the keyboard and keeps running when this app closes.</p>
+            }
+            else
+            {
+                <div class="preview-heading">
+                    <div><h3>@selected.Name</h3><p>@LightingScene.Modes[selected.Mode] / @(selected.Mode == 9 ? "No lighting" : $"Brightness {brightness} of 6 · Speed {speed} of 7")</p></div>
+                    <span class="local-badge">@(selected.IsOriginal ? "Original" : savedScenes.Any(s => s.Id == selected.Id) ? "Saved preset" : "Gallery")</span>
+                </div>
+                <p>@selected.Description</p>
+                <div class="light-studio">
+                <div class="lighting-preview" role="group" aria-label="Approximate lighting preview; the keyboard renders the actual firmware effect">
+                    <PadBoard Interactive="false" Lights="@LivePreview" />
+                    <p class="hint">Approximate preview. The real effect runs in the pad's firmware, so timing and blending differ. Nothing is sent until you apply it.</p>
+                </div>
+                @if (mode != 9)
+                {
+                    <fieldset class="light-controls" disabled="@Busy">
+                        <legend>Tune this preset</legend>
+                        <label for="light-mode">Firmware effect</label>
+                        <select id="light-mode" value="@mode" @onchange="ChangeMode">
+                            @foreach (var option in LightingScene.Modes) { <option value="@option.Key">@option.Key · @option.Value</option> }
+                        </select>
+                        <label for="light-brightness">Brightness <output>@brightness</output></label>
+                        <input id="light-brightness" type="range" min="0" max="6" step="1" @bind="brightness" @bind:event="oninput" />
+                        <label for="light-speed">Speed <output>@speed</output></label>
+                        <input id="light-speed" type="range" min="0" max="7" step="1" @bind="speed" @bind:event="oninput" />
+                        <h4>Seven-color firmware palette</h4>
+                        <p class="hint">Enable colors supported by this effect, then choose their RGB values. Constant mode uses the selected color.</p>
+                        <div class="palette-editor">
+                            @for (var index = 0; index < 7; index++)
+                            {
+                                var colorIndex = index;
+                                <label class="palette-color">
+                                    <input aria-label="@($"Use color {colorIndex + 1}")" type="checkbox" checked="@ColorEnabled(colorIndex)" @onchange="e => ToggleColor(colorIndex, e)" />
+                                    <input aria-label="@($"Color {colorIndex + 1}")" type="color" value="@colors[colorIndex]" @oninput="e => SetColor(colorIndex, e)" />
+                                    <span>Color @(colorIndex + 1)</span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                }
+                else
+                {
+                    <p class="hint">LED off changes only this onboard slot. Its previous effect records stay on the pad.</p>
+                }
+                </div>
+                <div class="save-layout light-actions">
+                    <label for="light-profile-name">Save as a reusable lighting preset</label>
+                    <input id="light-profile-name" maxlength="80" @bind="presetName" @bind:event="oninput" disabled="@Busy" />
+                    <button disabled="@(Busy || string.IsNullOrWhiteSpace(presetName))" @onclick="SavePreset">Save lighting preset</button>
+                    <label for="lighting-target">Attach this preset to a keyboard profile</label>
+                    <select id="lighting-target" @bind="targetProfile" disabled="@Busy">
+                        <option value="">Choose a saved profile</option>
+                        @foreach (var profile in profiles.Where(p => !p.IsOriginal))
+                        {
+                            <option value="@profile.Id">@profile.Name (@(profile.Lighting is null ? "Keep existing lighting" : LightingScene.Modes[profile.Lighting.Mode]))</option>
+                        }
+                    </select>
+                    <button disabled="@(Busy || !Guid.TryParse(targetProfile, out _))" @onclick="AttachPreset">Attach preset to profile</button>
+                    @if (selected is { IsOriginal: false } && selected.Id != LightingGallery.FactoryDefault.Id)
+                    {
+                        <button disabled="@(Busy || !Guid.TryParse(targetProfile, out _))" @onclick="KeepExisting">Remove attached lighting</button>
+                    }
+                    <p class="hint">Attaching changes only the local profile. Loading that keyboard profile will apply its effect in the chosen onboard slot; no attachment means keep the slot's current lighting.</p>
+                </div>
+                <section class="light-actions hardware-actions" aria-label="@($"Apply to active onboard slot {ActiveSlot + 1}")">
+                    <h4>Active onboard slot @(ActiveSlot + 1)</h4>
+                    <p class="hint">Current: @CurrentLightingLabel</p>
+                    <label class="check"><input type="checkbox" @bind="confirmed" disabled="@(Busy || !CanWrite || HasDraft || HasTemporaryPreview)" /> I understand this will visibly change the keyboard lights.</label>
+                    <button class="primary" disabled="@(Busy || !CanWrite || HasDraft || HasTemporaryPreview || !confirmed)" @onclick="ApplyNow">Apply lighting to slot @(ActiveSlot + 1)</button>
+                    <button disabled="@(Busy || !CanWrite || HasDraft || HasTemporaryPreview || !confirmed)" @onclick="PreviewOnPad">Preview on pad for 30 seconds</button>
+                    @if (HasTemporaryPreview)
+                    {
+                        <p role="status">Temporary lighting is active. The app will restore the previous lighting automatically.</p>
+                        <button disabled="@Busy" @onclick="RestoreNow">Restore previous lighting now</button>
+                    }
+                    @if (!CanWrite) { <p class="hint">Connect by USB and reload the pad to change or preview lighting.</p> }
+                    @if (HasDraft) { <p class="hint">Apply or cancel the current key edit before changing lighting.</p> }
+                </section>
+            }
+        </div>
+    </div>
+    @if (libraryError is not null) { <p class="library-feedback library-error" role="alert">@libraryError</p> }
+    @if (notice is not null) { <p class="library-feedback" role="status">@notice</p> }
+</section>
+
+@code {
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool CanWrite { get; set; }
+    [Parameter] public bool HasDraft { get; set; }
+    [Parameter] public bool HasTemporaryPreview { get; set; }
+    [Parameter] public int RefreshToken { get; set; }
+    [Parameter] public byte ActiveSlot { get; set; }
+    [Parameter] public ProfileSnapshot? Snapshot { get; set; }
+    [Parameter] public EventCallback<LightingScene> ApplyLighting { get; set; }
+    [Parameter] public EventCallback<LightingScene> StartPreview { get; set; }
+    [Parameter] public EventCallback RestorePreview { get; set; }
+    private IReadOnlyList<LightingScene> savedScenes = [];
+    private IReadOnlyList<SavedLayout> profiles = [];
+    private IReadOnlyList<LightingScene> preservedScenes => profiles.Where(p => p.IsOriginal && p.Lighting is not null)
+        .Select(p => p.Lighting!).ToArray();
+    private LightingScene? selected;
+    private string presetName = "", targetProfile = "";
+    private string? libraryError, notice;
+    private byte mode = 1, brightness = 4, speed;
+    private byte colorMask = 1;
+    private string[] colors = Enumerable.Repeat("#FFC600", 7).ToArray();
+    private bool confirmed;
+    private int previousRefreshToken;
+    private string CurrentLightingLabel
+    {
+        get
+        {
+            if (Snapshot is null) return "No pad connected";
+            var current = (byte)(Snapshot.LightHeader[0] & 0x3f);
+            return LightingScene.Modes.TryGetValue(current, out var label) ? label : $"Unknown mode {current}";
+        }
+    }
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        if (previousRefreshToken == RefreshToken) return;
+        previousRefreshToken = RefreshToken;
+        await RefreshAsync();
+    }
+
+    public async Task RefreshAsync()
+    {
+        libraryError = null;
+        try
+        {
+            savedScenes = await LightingLibrary.ReadAsync();
+            profiles = await ProfileLibrary.ReadAsync();
+            if (selected is not null)
+                selected = savedScenes.FirstOrDefault(s => s.Id == selected.Id)
+                    ?? preservedScenes.FirstOrDefault(s => s.Id == selected.Id)
+                    ?? LightingGallery.Catalog.FirstOrDefault(s => s.Id == selected.Id)
+                    ?? selected;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.LogError(ex, "Lighting library could not be read");
+            libraryError = ex.Message;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void Select(LightingScene scene)
+    {
+        selected = scene;
+        mode = scene.Mode;
+        presetName = scene.IsOriginal ? $"{scene.Name} copy" : scene.Name;
+        confirmed = false;
+        if (scene.Record is { Length: 25 } record)
+        {
+            brightness = record[0]; speed = record[1]; colorMask = record[3];
+            colors = scene.GetColors();
+        }
+        else
+        {
+            brightness = 0; speed = 0; colorMask = 0;
+        }
+    }
+
+    private void ChangeMode(ChangeEventArgs args)
+    {
+        if (!byte.TryParse(args.Value?.ToString(), out var next) || !LightingScene.Modes.ContainsKey(next)) return;
+        if (next == 9)
+        {
+            mode = next;
+            colorMask = 0;
+            confirmed = false;
+            return;
+        }
+        var template = LightingGallery.All.Single(s => s.Mode == next);
+        mode = next;
+        brightness = template.Record![0];
+        speed = template.Record[1];
+        colorMask = template.Record[3];
+        colors = template.GetColors();
+        confirmed = false;
+    }
+
+    private bool ColorEnabled(int index) => (colorMask & (1 << index)) != 0;
+    private void ToggleColor(int index, ChangeEventArgs args)
+    {
+        var enabled = args.Value is true;
+        colorMask = enabled ? (byte)(colorMask | (1 << index)) : (byte)(colorMask & ~(1 << index));
+    }
+    private void SetColor(int index, ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString();
+        if (value is { Length: 7 } && LightingScene.TryParseColor(value, out _, out _, out _)) colors[index] = value.ToUpperInvariant();
+    }
+
+    private LightingScene EditedScene()
+    {
+        if (selected is null) throw new InvalidOperationException("Choose a lighting preset first.");
+        if (mode == 9)
+            return selected with { Id = Guid.NewGuid(), Name = presetName.Trim(), Mode = mode, Record = null, IsOriginal = false };
+        var template = selected.Mode == mode && selected.Record is { Length: 25 }
+            ? selected
+            : LightingGallery.All.Single(s => s.Mode == mode);
+        return template.WithValues(brightness, speed, colorMask, colors) with
+        {
+            Name = presetName.Trim(),
+            Description = $"Custom {LightingScene.Modes[mode]} lighting preset."
+        };
+    }
+
+    private async Task SavePreset()
+    {
+        libraryError = null;
+        try
+        {
+            var scene = EditedScene();
+            scene.Validate();
+            await LightingLibrary.SaveAsync(scene);
+            notice = $"Saved “{scene.Name}” to your lighting gallery. The pad has not changed.";
+            await RefreshAsync();
+            Select(savedScenes.Single(s => s.Id == scene.Id));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
+        {
+            Logger.LogError(ex, "Saving lighting preset failed");
+            libraryError = ex.Message;
+        }
+    }
+
+    private async Task AttachPreset()
+    {
+        libraryError = null;
+        try
+        {
+            if (selected is null || !Guid.TryParse(targetProfile, out var id))
+                throw new InvalidOperationException("Choose a saved profile and a lighting preset first.");
+            var layout = await ProfileLibrary.SetLightingAsync(id, EditedScene());
+            profiles = (await ProfileLibrary.ReadAsync());
+            notice = $"Attached {LightingScene.Modes[layout.Lighting!.Mode]} lighting to “{layout.Name}”. The pad has not changed.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
+        {
+            Logger.LogError(ex, "Attaching lighting to profile failed");
+            libraryError = ex.Message;
+        }
+    }
+
+    private async Task KeepExisting()
+    {
+        libraryError = null;
+        try
+        {
+            if (!Guid.TryParse(targetProfile, out var id)) throw new InvalidOperationException("Choose a saved profile first.");
+            var layout = await ProfileLibrary.SetLightingAsync(id, null);
+            profiles = await ProfileLibrary.ReadAsync();
+            notice = $"“{layout.Name}” will keep the chosen slot's existing lighting.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
+        {
+            Logger.LogError(ex, "Removing profile lighting failed");
+            libraryError = ex.Message;
+        }
+    }
+
+    private RenderFragment SceneButton(LightingScene scene, string meta) => @<button class="library-item light-item @(selected?.Id == scene.Id ? "chosen" : "")" disabled="@Busy" @onclick="() => Select(scene)">
+        <LightThumb Lights="@LightPreview.FromScene(scene)" />
+        <strong>@scene.Name</strong><small>@meta</small>
+    </button>;
+
+    // What the edited settings would look like; the same record EditedScene() would build, without validating or saving.
+    private LightPreview? LivePreview
+    {
+        get
+        {
+            if (selected is null) return null;
+            if (mode == 9) return new LightPreview(9, null);
+            var record = (selected.Mode == mode && selected.Record is { Length: 25 } current
+                ? current : LightingGallery.All.Single(s => s.Mode == mode).Record!).ToArray();
+            record[0] = brightness; record[1] = speed; record[3] = colorMask;
+            for (var index = 0; index < 7; index++)
+            {
+                if (!LightingScene.TryParseColor(colors[index], out var red, out var green, out var blue)) continue;
+                record[4 + index * 3] = red; record[5 + index * 3] = green; record[6 + index * 3] = blue;
+            }
+            return new LightPreview(mode, record);
+        }
+    }
+
+    private async Task ApplyNow()
+    {
+        if (!confirmed) return;
+        try { await ApplyLighting.InvokeAsync(EditedScene()); confirmed = false; }
+        catch (InvalidOperationException ex) { libraryError = ex.Message; }
+    }
+
+    private async Task PreviewOnPad()
+    {
+        if (!confirmed) return;
+        try { await StartPreview.InvokeAsync(EditedScene()); confirmed = false; }
+        catch (InvalidOperationException ex) { libraryError = ex.Message; }
+    }
+
+    private Task RestoreNow() => RestorePreview.InvokeAsync();
+}

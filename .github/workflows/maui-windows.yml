@@ -1,0 +1,136 @@
+name: Windows
+on:
+  push:
+    paths: ['app/**', 'web/w909-keys.js', '.github/workflows/maui-windows.yml']
+  pull_request:
+    paths: ['app/**', 'web/w909-keys.js', '.github/workflows/maui-windows.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Visible three-part version, for example 1.0.0
+        type: string
+        required: true
+      upload_internal:
+        description: Upload to the Internal Testing flight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.event_name == 'workflow_dispatch' && 'release' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require trusted release branch
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw 'Store packages must be built from main.' }
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: app/global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          python-version: '3.13'
+      - name: Verify generated tables
+        shell: pwsh
+        run: |
+          node app/tools/generate-catalog.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Catalog generation failed.' }
+          git diff --exit-code -- app/src/SyntaxKeyboard.Core/Models/ActionCatalog.g.cs app/src/SyntaxKeyboard.Core/Models/LightingThemes.g.cs
+          if ($LASTEXITCODE -ne 0) { throw 'A generated table is out of date.' }
+      - name: Install pinned desktop workload
+        working-directory: app
+        run: dotnet workload install maui-windows --version 11.0.100.1
+      - name: Core tests (no hardware)
+        working-directory: app
+        run: dotnet test src/SyntaxKeyboard.Core.Tests -c Release
+      - name: Browser compatibility fixtures
+        run: node app/tools/verify-compatibility.mjs app/src/SyntaxKeyboard.Core.Tests/bin/Release/net11.0/compatibility.json
+      - name: Build Windows
+        working-directory: app
+        run: dotnet build src/SyntaxKeyboard.App -f net11.0-windows10.0.19041.0 -c Release
+      - name: Validate version and Store identity
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: app
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          MICROSOFT_STORE_IDENTITY_NAME: ${{ vars.MICROSOFT_STORE_IDENTITY_NAME }}
+          MICROSOFT_STORE_PUBLISHER: ${{ vars.MICROSOFT_STORE_PUBLISHER }}
+          MICROSOFT_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MICROSOFT_STORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          python tools/store/release.py version --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid version.' }
+          ./tools/store/Set-WindowsIdentity.ps1 -Manifest src/SyntaxKeyboard.App/Platforms/Windows/Package.appxmanifest -Version $env:VERSION
+      - name: Build unsigned x64 and ARM64 Store bundle
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: app
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $output = Join-Path $env:GITHUB_WORKSPACE 'artifacts\windows'
+          dotnet build src/SyntaxKeyboard.App -f net11.0-windows10.0.19041.0 -c Release `
+            -p:Platform=x64 -p:WindowsPackageType=MSIX -p:EnableMsixTooling=true `
+            -p:ApplicationDisplayVersion=$env:VERSION -p:ApplicationVersion=0 `
+            -p:GenerateAppxPackageOnBuild=true -p:AppxPackageDir="$output\" `
+            -p:AppxBundle=Always '-p:AppxBundlePlatforms=x64|ARM64' `
+            -p:UapAppxPackageBuildMode=StoreUpload -p:AppxPackageSigningEnabled=false `
+            -p:SelfContained=false -p:WindowsAppSDKSelfContained=false -p:AppxSymbolPackageEnabled=false
+          if ($LASTEXITCODE -ne 0) { throw 'Store packaging failed.' }
+          $packages = @(Get-ChildItem $output -Recurse -Filter *.msixupload)
+          if ($packages.Count -ne 1) { throw 'Expected exactly one Store upload bundle.' }
+          New-Item -ItemType Directory -Force ..\artifacts\windows-candidate | Out-Null
+          Copy-Item $packages[0].FullName ..\artifacts\windows-candidate\SyntaxKeyboard.msixupload
+          python tools/store/check_windows_package.py ../artifacts/windows-candidate/SyntaxKeyboard.msixupload --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Store bundle validation failed.' }
+          python tools/store/release.py create --version $env:VERSION --platform windows `
+            --package ../artifacts/windows-candidate/SyntaxKeyboard.msixupload --receipt ../artifacts/windows-candidate/release.json
+          if ($LASTEXITCODE -ne 0) { throw 'Store receipt creation failed.' }
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: windows-candidate
+          path: artifacts/windows-candidate/
+          if-no-files-found: error
+          retention-days: 30
+
+  internal-testing:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_internal
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STORE_PUBLISHING_ENABLED: 'true'
+      MICROSOFT_STORE_PRODUCT_ID: ${{ vars.MICROSOFT_STORE_PRODUCT_ID }}
+      MICROSOFT_STORE_FLIGHT_ID: ${{ vars.MICROSOFT_STORE_FLIGHT_ID }}
+      PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+      PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+      PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-candidate
+          path: candidate
+      - run: python app/tools/store/submit_windows.py --stage flight --package candidate/SyntaxKeyboard.msixupload --receipt candidate/release.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-internal-receipt
+          path: candidate/release.json
+          if-no-files-found: error
+          retention-days: 30

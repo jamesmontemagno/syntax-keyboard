@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SyntaxKeyboard.App/SyntaxKeyboard.App.csproj" />
+    <Project Path="src/SyntaxKeyboard.Core.Tests/SyntaxKeyboard.Core.Tests.csproj" />
+    <Project Path="src/SyntaxKeyboard.Core/SyntaxKeyboard.Core.csproj" />
+  </Folder>
+</Solution>

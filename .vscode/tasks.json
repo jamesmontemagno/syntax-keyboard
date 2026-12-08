@@ -1,0 +1,58 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run desktop app (Windows)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "src\\SyntaxKeyboard.App",
+        "--framework",
+        "net11.0-windows10.0.19041.0"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\app"
+      },
+      "problemMatcher": "$msCompile",
+      "inAgents": true
+    },
+    {
+      "label": "Restore desktop dependencies (Windows)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "restore",
+        "src\\SyntaxKeyboard.App",
+        "-p:TargetFramework=net11.0-windows10.0.19041.0"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\app"
+      },
+      "problemMatcher": "$msCompile",
+      "inAgents": true,
+      "runOptions": {
+        "runOn": "worktreeCreated"
+      }
+    },
+    {
+      "label": "Test core (no hardware)",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "src\\SyntaxKeyboard.Core.Tests"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}\\app",
+        "env": {
+          "SYNTAX_HID_READ_TEST": "",
+          "SYNTAX_HID_WRITE_TEST": ""
+        }
+      },
+      "problemMatcher": "$msCompile",
+      "inAgents": true
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+# Syntax Keyboard Desktop
+
+A local .NET MAUI Blazor Hybrid companion for the Syntax W909. The Razor editor is bundled with the native application; it needs neither a browser nor a web server. Device communication is C# calling the operating system's HID APIs.
+
+## Status
+
+Windows builds and native cable reads have been verified with firmware `2.3.0400`. Mac Catalyst has an IOKit transport implementation, but **Mac builds, signing, input callbacks and physical-device behavior have not been verified on a real Mac**. Do not treat Windows or demo results as evidence of Mac support.
+
+The original browser configurator in `../web/` remains unchanged.
+
+## Store releases and assets
+
+[Store setup](store/README.md) documents the Windows x64/ARM64 upload bundle,
+universal Mac Catalyst signing, Internal Testing / TestFlight staging, required
+identities/secrets, listing copy, privacy policy,
+and reproducible original artwork and shared-UI previews. Uploads are opt-in;
+real Store records, final native screenshots and platform acceptance are required
+before publishing. No Mac hardware support is implied by these workflows.
+
+## Included
+
+- An accurate flat pad editor for the 15 main keys, knob press/turns and joystick press/directions.
+- Keyboard keys, modifier shortcuts, media/system/device actions, and disabling a control.
+- Both onboard profiles, with explicit switching of the pad's active profile.
+- Local drafts, explicit Apply, recovery snapshots and exact read-back verification.
+- Native vendor input reports for held-key feedback and optional press-to-select.
+- A clearly labelled demo that never opens the physical keyboard.
+- A persistent local profile library and offline starter gallery for Windows/macOS VS Code, Teams and the standalone GitHub Copilot app.
+- Opt-in focused-app rules selecting onboard slot 1 or 2, with a General fallback.
+- Protected factory mappings and first-seen onboard mappings in Profiles and Gallery.
+- An offline lighting gallery with editable, reusable presets and optional profile attachments.
+- Explicit lighting Apply and a confirmed, time-limited on-pad preview with guarded restoration.
+
+## Profile library and gallery
+
+The top navigation separates **Keyboard**, **Profiles**, **Gallery** and **App switching**. Your saved profiles have **no app-imposed count limit** and live in the app-data `Profiles` directory. Only the hardware has **two onboard slots**, labelled separately in Keyboard.
+
+**Factory defaults** are saved locally on startup and are always offered in Gallery. On a real connection, each onboard slot is also preserved the first time this installation reads it, before any mapping writes. These entries are labelled **First seen**, not factory: they may already contain your customizations. The inactive slot is captured when you explicitly switch/load it or an enabled rule selects it; connecting alone never switches slots to collect defaults. Originals cannot be overwritten by gallery actions. Create a copy to customize them. Complete version-1 backups of first-seen slots, including hidden settings, are kept in `Profiles\Originals`; profile-library entries themselves contain mappings only. Device identity is installation/connection-specific; a different USB identity can create another original. Demo mode never creates hardware originals.
+
+In Profiles, create a named profile with factory mappings without connecting a pad, or save the current pad mappings as a new profile. In Gallery, preview a starter and choose **Create a new profile** or select an existing saved profile and explicitly confirm **Apply to saved profile**. Applying to an existing profile keeps its name/identity and any controls the starter does not specify. New profiles combine factory mappings with the starter. Neither action writes to the pad.
+
+To use a saved profile, open Profiles, review the profile and choose onboard slot 1 or 2 before loading it. The selected slot becomes active before loading and stays active, even if loading cannot finish. Loading writes mappings/macros and applies lighting only when the profile has an attached preset; it preserves lighting otherwise, along with sleep settings and the undocumented second knob table. Your other local profiles remain available regardless of which two layouts are on the pad.
+
+Starter profiles are based on the official shortcut references linked in each preview. VS Code and Teams entries use default US-layout desktop shortcuts; custom keymaps and focus can change their behavior. The **standalone GitHub Copilot app** entry is deliberately a setup-required starter: assign its suggested F13-F18 keys in the app's Help > Keyboard Shortcuts UI. These are not falsely labelled as working default IDE shortcuts. Teams and Copilot presets deliberately omit send-message/prompt and hang-up shortcuts.
+
+To customize a starter, load it, edit mappings, then save a new local copy. Saved layouts are never automatically loaded when the focused app changes. During loading, don't press controls on the pad: firmware writes cannot be atomic. Macro slots referenced by untouched/hidden mappings and unreferenced macro data are protected; if there is insufficient safe capacity, loading fails before any mapping write. Switching to the chosen slot may already have occurred. Recovery backups are created before switching and before loading mappings.
+
+## Lighting gallery
+
+Open **Lighting** to browse the W909's built-in firmware effects, adjust brightness, speed and the seven-color RGB palette, then save reusable presets locally. The on-screen animation is illustrative; the keyboard renders the actual firmware effect. Selecting and editing presets never changes the pad.
+
+A saved profile can carry one lighting preset. Attach or remove it in Lighting; this changes only the local profile. Loading a profile with an attachment applies its lighting to the selected onboard slot, while profiles without an attachment preserve that slot's current lighting. Saved presets and profile attachments are local library data, not part of version-1 device backups.
+
+To change lights directly, connect by USB, reload the pad, select a preset, confirm the visible change and choose **Apply lighting**. The app backs up first, writes the selected effect record before updating the active lighting header, then verifies the result. Other effect records and header bits are preserved. **Preview on pad** uses the same explicit confirmation and backup but is temporary: it restores the prior lighting after 30 seconds or when requested, and also attempts restoration when the app closes. Restore checks that the active slot and current lighting still match the preview; if the pad changed externally, it refuses to overwrite the new state and leaves the recovery backup available. No hardware lighting writes are performed in demo mode.
+
+## Automatic app switching
+
+Open **App switching**, add any number of app rules, select slot 1 or 2 for each, and choose a **General** fallback slot. Multiple apps can share a slot; this does not put more than two layouts onboard. Load your preferred layouts into those slots separately in Profiles.
+
+Windows rules match exact process names, case-insensitively (`Code.exe` and `Code` are equivalent). Mac rules match bundle IDs. Focus an app, return to the configurator and use **Add last focused app** to avoid guessing its identity. Only app identity is read: no window titles, keystrokes or app content. Detection polls every 500 ms without installing keyboard hooks. No recognized foreground app means no switch; the configurator itself never triggers General.
+
+Switching is **off by default**. Check **Automatically switch onboard slots** and save to authorize automatic slot-switch writes. The setting and rules persist in app-data `AppSwitching.json`. A focused app must stay unchanged for one second before a switch. Already-active destinations are skipped. Automation waits while device work is running, editor drafts exist, the pad needs reloading, firmware is unacknowledged, or the connection is absent/read-only. Switches use the existing serialized, backed-up and verified profile-switch operation; mappings, macros, lighting and sleep are not rewritten.
+
+A switch error or detected disconnect pauses automation without retry. Reconnect/reload as appropriate, then explicitly **Resume automatic switching**. Keep the application/window running; there is no tray, login startup or background service. Closing the app stops monitoring. Demo mode can exercise rules without touching physical hardware.
+
+Windows detection and the Windows build are covered locally. Mac Catalyst uses the public `NSWorkspace` foreground-app API through Objective-C interop when that class is available; an unavailable API pauses automation visibly. Real-Mac build, app-detection behavior and hardware acceptance are still unverified.
+
+Typed text, advanced macros, power editing, restore/reset and 3D are not included yet. Existing complex macros and unfamiliar actions are preserved, not reinterpreted or cleared. OS support determines what media, launcher and system usages actually do.
+
+## Windows
+
+Prerequisites: .NET SDK 11.0.100 or its servicing patches, the `maui-windows` workload, Windows App SDK prerequisites and WebView2 Runtime. Visual Studio's .NET MAUI workload provides the normal desktop tooling.
+
+From the repository root:
+
+```powershell
+dotnet workload install maui-windows
+dotnet build app\src\SyntaxKeyboard.App -f net11.0-windows10.0.19041.0
+dotnet run --project app\src\SyntaxKeyboard.App -f net11.0-windows10.0.19041.0
+```
+
+In VS Code's Agents window, the **Run** button offers **Run desktop app (Windows)**, **Restore desktop dependencies (Windows)**, and **Test core (no hardware)** from [`.vscode/tasks.json`](../.vscode/tasks.json). New worktrees automatically restore the Windows app's dependencies; install the prerequisites above first. The core-test task explicitly disables the opt-in hardware tests.
+
+Connect the pad using a USB **data** cable, select **Scan for a pad**, then **Connect**. Close other configurators if the device is busy. No replacement HID driver is required. The 2.4G receiver can read settings only while the pad is in receiver mode; it cannot save or switch profiles. Bluetooth configuration is not supported.
+
+Configuration uses feature report 6 on vendor page `0xFF01`. Live key state uses report 5 on page `0xFF00`, a separate collection/handle on Windows. The app does not open the standard keyboard/mouse collections or install global keyboard hooks.
+
+## Mac Catalyst handoff
+
+Use a Mac with a compatible Xcode/.NET 11 Apple workload pairing. Consult the workload's required Xcode version rather than assuming any installed Xcode is compatible.
+
+```sh
+dotnet workload install maui-maccatalyst
+dotnet build app/src/SyntaxKeyboard.App -f net11.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64
+```
+
+For Intel use `maccatalyst-x64`; distribution builds must cover both intended architectures. Windows cannot validate either Apple binary.
+
+The transport calls IOHIDManager/IOHIDDevice directly and uses a dedicated run loop for input callbacks. The sandbox entitlement enables USB access; no network entitlement is needed. A real, consistently signed build is needed for meaningful permission testing. If macOS denies key-state access, inspect **System Settings > Privacy & Security > Input Monitoring**; do not grant Accessibility or disable system protections speculatively.
+
+Required Mac acceptance: discover the correct vendor interface, read firmware/profile/backup, receive report-5 key states, exercise permission denial/recovery, unplug/reconnect, and perform a separately approved reversible mapping test. If Catalyst/IOKit is blocked, report the actual failure; do not silently introduce a helper process.
+
+## Saving and recovery
+
+Only Apply, Load into Profile, a profile-switch button or explicitly enabled app-switching rules change configuration. Selecting controls, editing fields, saving a local profile and scanning do not. Connecting reads settings and captures originals; previously enabled automation can then select a slot. Profile switching changes what the pad actually uses. Pressing a mapped profile-switch key outside the editor can invalidate the loaded state; reload before applying.
+
+Before each mutation, the app reads a fresh profile and saves a backup beneath its per-user app-data `Backups` directory. This includes direct lighting Apply, temporary preview and restoration, as well as profile loads that have an attached lighting preset. **Device & recovery** shows the path and provides export/copy actions. These files can contain private macro text; keep them local and do not attach them to public issues. Failed backup creation blocks writing. Partial backup files use a `.partial` suffix and are never presented as completed backups.
+
+Backups use `{"format":"w909-backup","version":1,...}` and can be restored using the browser configurator. This release intentionally has no full-profile restore/reset UI.
+
+Macro shortcuts use at most 16 slots per profile. Shared and orphaned macro data is not overwritten; encoder turns cannot run shortcuts. The app verifies stored bytes, but the firmware provides no atomic transaction or write acknowledgement. On disconnect, verification error or profile conflict, stop and reload. Unknown-delivery writes are never automatically retried and pending drafts are never replayed on reconnection.
+
+## Development and verification
+
+```powershell
+dotnet test app\src\SyntaxKeyboard.Core.Tests
+node app\tools\generate-catalog.mjs
+node app\tools\verify-compatibility.mjs app\src\SyntaxKeyboard.Core.Tests\bin\Debug\net11.0\compatibility.json
+```
+
+The generator derives key/action tables and demo defaults directly from the browser's canonical `web/w909-keys.js`, and the themed lighting presets from `app/tools/lighting-looks.mjs`. Commit its generated output when changing those source files. The desktop pad glow and lighting thumbnails come from `wwwroot/lightsim.js`; they approximate the firmware effects and are not captures of the real LEDs.
+
+Hardware tests are off by default and report as skipped. Close the desktop app and other configurators before running them:
+
+```powershell
+# Read-only protocol queries; SET_FEATURE is used only to request reads.
+$env:SYNTAX_HID_READ_TEST = '1'
+dotnet test app\src\SyntaxKeyboard.Core.Tests --filter FullyQualifiedName~HardwareReadOnlyProbe
+Remove-Item Env:\SYNTAX_HID_READ_TEST
+```
+
+The write test needs separate explicit approval each time. It saves a backup to `%LOCALAPPDATA%\SyntaxKeyboard\HardwareChecks`, temporarily maps physical Key 1 to F24, verifies it, then restores/verifies the original four bytes in a `finally` block. It does not change macros, lighting or the active profile. It passes only if Key 1 is the only change. All 80 key records, including unused and hidden ones, plus both knob tables, all macros, lighting and sleep must match afterward. Any other change is reported by step. Close the desktop app and browser configurator first; they share the pad's command channel. Do not press a profile-switch control during the test. Unplugging can still prevent restoration; retain the backup.
+
+The app performs the same check after each Apply and gallery load. If the pad changes a record that the save did not target, the app reports it and requires a reload.
+
+```powershell
+# Run ONLY after explicit approval for this exact reversible hardware test.
+$env:SYNTAX_HID_WRITE_TEST = 'KEY1_F24_RESTORE'
+dotnet test app\src\SyntaxKeyboard.Core.Tests --filter FullyQualifiedName~KeyOneTemporarilyUsesF24ThenRestoresOriginalBytes
+Remove-Item Env:\SYNTAX_HID_WRITE_TEST
+```
+
+CI checks are build/unit evidence, not hardware acceptance. Physical key-output and unplug-persistence tests require a person with the pad on each platform.

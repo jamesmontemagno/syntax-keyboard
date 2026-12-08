@@ -1,0 +1,27 @@
+{
+  "artwork": {
+    "macos/app-icon-1024.png": [
+      1024,
+      1024
+    ],
+    "macos/app-icon-512.png": [
+      512,
+      512
+    ],
+    "windows/app-tile-300.png": [
+      300,
+      300
+    ],
+    "windows/hero-1920x1080.png": [
+      1920,
+      1080
+    ],
+    "windows/promotional-square-1080.png": [
+      1080,
+      1080
+    ]
+  },
+  "brandWordmark": "syntax-wordmark.png",
+  "source": "Existing original Resources/AppIcon SVGs; bundled Open Sans font. Official Syntax wordmark from the app's bundled SVG, used with the Syntax team's permission.",
+  "screenshots": "Native Windows: windows/screenshots/provenance.json. Native Mac captures must be made on a Mac. shared-ui-previews are not Store screenshots."
+}

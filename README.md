@@ -87,6 +87,10 @@ tools/               macOS command-line probe (Swift) and a protocol test harnes
 
 ## Development
 
+### Native desktop companion
+
+The .NET MAUI Blazor Hybrid application lives in [`app/`](app/README.md), with native HID transports for Windows and Mac Catalyst. Start there for desktop build instructions, supported features, recovery safeguards and the current Mac validation status. The browser configurator below is unchanged.
+
 Serve the `web/` folder locally:
 
 ```sh

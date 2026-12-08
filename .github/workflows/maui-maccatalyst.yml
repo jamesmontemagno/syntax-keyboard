@@ -1,0 +1,174 @@
+name: Mac Catalyst
+on:
+  push:
+    paths: ['app/**', 'web/w909-keys.js', '.github/workflows/maui-maccatalyst.yml']
+  pull_request:
+    paths: ['app/**', 'web/w909-keys.js', '.github/workflows/maui-maccatalyst.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Visible three-part version, for example 1.0.0
+        type: string
+        required: true
+      build_number:
+        description: Optional numeric build number; defaults to the GitHub Actions run number
+        type: string
+        required: false
+      upload_testflight:
+        description: Upload the signed package to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.event_name == 'workflow_dispatch' && 'release' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-latest' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+      BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
+      BUNDLE_ID: ${{ vars.APPLE_BUNDLE_ID || 'com.refractored.syntaxkeyboard' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require trusted release branch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main || { echo "::error::Store packages must be built from main."; exit 1; }
+      - name: Validate Mac signing and upload secrets
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CERTIFICATE_P12: ${{ secrets.APPLE_MACCATALYST_APPSTORE_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_MACCATALYST_APPSTORE_CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE: ${{ secrets.APPLE_MACCATALYST_APPSTORE_PROFILE }}
+          ISSUER_ID: ${{ secrets.APPLE_REFRACTORED_ISSUER_ID }}
+          API_KEY_ID: ${{ secrets.APPLE_REFRACTORED_KEY_ID }}
+          API_PRIVATE_KEY: ${{ secrets.APPLE_REFRACTORED_P8_KEY }}
+          UPLOAD_TESTFLIGHT: ${{ inputs.upload_testflight }}
+        run: |
+          set -euo pipefail
+          for name in CERTIFICATE_P12 CERTIFICATE_PASSWORD PROVISIONING_PROFILE; do
+            test -n "${!name}" || { echo "::error::Missing Mac signing secret: $name."; exit 1; }
+          done
+          if [ "$UPLOAD_TESTFLIGHT" = true ]; then
+            for name in ISSUER_ID API_KEY_ID API_PRIVATE_KEY; do
+              test -n "${!name}" || { echo "::error::Missing App Store Connect secret: $name."; exit 1; }
+            done
+          fi
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Build number must be a positive integer."; exit 1; }
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.2'
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: app/global.json
+      - uses: actions/setup-python@v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          python-version: '3.13'
+      - name: Validate visible version
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 tools/store/release.py version --version "$VERSION"
+      - name: Install pinned desktop workload
+        run: dotnet workload install maui-maccatalyst --version 11.0.100.1
+      - name: Core tests (no hardware)
+        run: dotnet test src/SyntaxKeyboard.Core.Tests -c Release
+      - name: Build Mac Catalyst (unsigned)
+        run: dotnet build src/SyntaxKeyboard.App -f net11.0-maccatalyst -c Debug -p:EnableCodeSigning=false -p:RuntimeIdentifier=maccatalyst-arm64
+      - name: Import distribution and installer identities into temporary keychain
+        if: github.event_name == 'workflow_dispatch'
+        uses: apple-actions/import-codesign-certs@v7
+        with:
+          create-keychain: true
+          keychain-password: ${{ secrets.APPLE_MACCATALYST_APPSTORE_CERTIFICATE_PASSWORD }}
+          p12-file-base64: ${{ secrets.APPLE_MACCATALYST_APPSTORE_CERTIFICATE_P12 }}
+          p12-password: ${{ secrets.APPLE_MACCATALYST_APPSTORE_CERTIFICATE_PASSWORD }}
+      - name: Locate signing identities
+        if: github.event_name == 'workflow_dispatch'
+        id: signing
+        run: |
+          set -euo pipefail
+          keychain="$HOME/Library/Keychains/signing_temp.keychain-db"
+          codesign_key=$(security find-identity -v -p codesigning "$keychain" |
+            sed -n 's/.*"\(Apple Distribution: [^"]*\)".*/\1/p' | head -1)
+          installer_key=$(security find-identity -v -p basic "$keychain" |
+            sed -En 's/.*"((3rd Party Mac Developer Installer|Mac Installer Distribution): [^"]*)".*/\1/p' | head -1)
+          test -n "$codesign_key" || { echo "::error::The P12 must contain an Apple Distribution certificate and private key."; exit 1; }
+          test -n "$installer_key" || { echo "::error::The P12 must contain a Mac Installer Distribution certificate and private key."; exit 1; }
+          echo "codesign-key=$codesign_key" >> "$GITHUB_OUTPUT"
+          echo "installer-key=$installer_key" >> "$GITHUB_OUTPUT"
+      - name: Install provisioning profile
+        if: github.event_name == 'workflow_dispatch'
+        id: profile
+        env:
+          PROFILE: ${{ secrets.APPLE_MACCATALYST_APPSTORE_PROFILE }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/syntax.provisionprofile"
+          security cms -D -i "$RUNNER_TEMP/syntax.provisionprofile" > "$RUNNER_TEMP/syntax-profile.plist"
+          uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/syntax-profile.plist")
+          directory="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$directory"
+          test ! -e "$directory/$uuid.provisionprofile" || { echo "::error::Refusing to overwrite an existing profile on this runner."; exit 1; }
+          cp "$RUNNER_TEMP/syntax.provisionprofile" "$directory/$uuid.provisionprofile"
+          echo "uuid=$uuid" >> "$GITHUB_OUTPUT"
+      - name: Publish universal signed Mac App Store package
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PROFILE_UUID: ${{ steps.profile.outputs.uuid }}
+          CODESIGN_KEY: ${{ steps.signing.outputs.codesign-key }}
+          INSTALLER_KEY: ${{ steps.signing.outputs.installer-key }}
+        run: |
+          set -euo pipefail
+          dotnet publish src/SyntaxKeyboard.App -f net11.0-maccatalyst -c Release \
+            '-p:RuntimeIdentifiers=maccatalyst-x64;maccatalyst-arm64' \
+            -p:ApplicationId="$BUNDLE_ID" -p:ApplicationDisplayVersion="$VERSION" \
+            -p:ApplicationVersion="$BUILD_NUMBER" -p:CreatePackage=true \
+            -p:EnableCodeSigning=true -p:EnablePackageSigning=true -p:UseHardenedRuntime=true \
+            -p:CodesignKey="$CODESIGN_KEY" -p:CodesignProvision="$PROFILE_UUID" \
+            -p:CodesignEntitlements=Platforms/MacCatalyst/Entitlements.plist \
+            -p:PackageSigningKey="$INSTALLER_KEY"
+          python3 tools/store/check_mac_package.py src/SyntaxKeyboard.App/bin/Release/net11.0-maccatalyst ../artifacts/macos-candidate
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: macos-candidate
+          path: artifacts/macos-candidate/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove only this job's provisioning profile
+        if: always() && steps.profile.outputs.uuid != ''
+        env:
+          PROFILE_UUID: ${{ steps.profile.outputs.uuid }}
+        run: |
+          set -euo pipefail
+          rm "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.provisionprofile"
+          rm "$RUNNER_TEMP/syntax.provisionprofile" "$RUNNER_TEMP/syntax-profile.plist"
+
+  testflight:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.upload_testflight
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-candidate
+          path: candidate
+      - uses: apple-actions/upload-testflight-build@v5
+        with:
+          app-type: macos
+          app-path: candidate/SyntaxKeyboard.pkg
+          backend: altool
+          issuer-id: ${{ secrets.APPLE_REFRACTORED_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPLE_REFRACTORED_KEY_ID }}
+          api-private-key: ${{ secrets.APPLE_REFRACTORED_P8_KEY }}

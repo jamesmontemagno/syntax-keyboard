@@ -1,0 +1,11 @@
+﻿<ContentPage xmlns:local="clr-namespace:SyntaxKeyboard.App"
+             xmlns:components="clr-namespace:SyntaxKeyboard.App.Components"
+             x:Class="SyntaxKeyboard.App.MainPage">
+
+    <BlazorWebView x:Name="blazorWebView" HostPage="wwwroot/index.html">
+        <BlazorWebView.RootComponents>
+            <RootComponent Selector="#app" ComponentType="{x:Type components:Routes}" />
+        </BlazorWebView.RootComponents>
+    </BlazorWebView>
+
+</ContentPage>

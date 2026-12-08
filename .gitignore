@@ -16,3 +16,20 @@ tools/w909-bridge
 .DS_Store
 .chrome-test/
 node_modules/
+
+# .NET desktop build and IDE outputs
+**/bin/
+**/obj/
+BundleArtifacts/
+.vs/
+*.user
+*.binlog
+
+# Local release outputs and signing material
+artifacts/
+*.p12
+*.pfx
+*.p8
+*.provisionprofile
+*.mobileprovision
+__pycache__/
