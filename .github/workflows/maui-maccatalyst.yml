@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet publish src/SyntaxKeyboard.App -f net11.0-maccatalyst -c Release \
-            '-p:RuntimeIdentifiers=maccatalyst-x64;maccatalyst-arm64' \
+            '-p:RuntimeIdentifiers="maccatalyst-x64;maccatalyst-arm64"' \
             -p:ApplicationId="$BUNDLE_ID" -p:ApplicationDisplayVersion="$VERSION" \
             -p:ApplicationVersion="$BUILD_NUMBER" -p:CreatePackage=true \
             -p:EnableCodeSigning=true -p:EnablePackageSigning=true -p:UseHardenedRuntime=true \
