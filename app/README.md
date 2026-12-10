@@ -2,11 +2,16 @@
 
 A local .NET MAUI Blazor Hybrid companion for the Syntax W909. The Razor editor is bundled with the native application; it needs neither a browser nor a web server. Device communication is C# calling the operating system's HID APIs.
 
+## Get the app
+
+- **Windows:** [Microsoft Store](https://apps.microsoft.com/detail/9p9w88kvvztx?hl=en-US&gl=US&ocid=pdpshare)
+- **macOS:** [TestFlight beta](https://testflight.apple.com/join/FyUX6DCG)
+
 ## Status
 
 Windows builds and native cable reads have been verified with firmware `2.3.0400`. On one Apple Silicon Mac, a signed Mac Catalyst development build was tested with the same firmware over USB: connection, Input Monitoring, live key selection, unplug/reconnect, backup, and reversible direct-key and text-macro writes with physical output confirmation. Intel, receiver operation, other macro types, lighting writes, profile switching, and Store distribution remain unverified on Mac.
 
-The original browser configurator in `../web/` remains unchanged.
+The [browser configurator](../web/) is also available without installing the desktop app.
 
 ## Store releases and assets
 

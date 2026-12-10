@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desktop App | Syntax Keyboard Configurator</title>
+  <meta name="description" content="Get Syntax Keyboard Configurator for Windows or join the macOS TestFlight beta. Remap your W909, customize lighting and switch profiles automatically.">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="brand/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+  <header>
+    <h1 class="brand"><img src="syntax-wordmark.svg" alt="Syntax" width="2664" height="777"><span>Keyboard<br>Configurator</span></h1>
+    <a class="back" href="index.html">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+      Web configurator
+    </a>
+  </header>
+
+  <main>
+    <section class="intro" aria-labelledby="headline">
+      <div>
+        <h2 id="headline">Your W909 on <span>desktop.</span></h2>
+        <p>Configure your macro pad locally, without a browser or an account.</p>
+      </div>
+      <div class="downloads">
+        <a href="https://apps.microsoft.com/detail/9p9w88kvvztx?hl=en-US&amp;gl=US&amp;ocid=pdpshare">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 1h10.5v10.5H1zm11.5 0H23v10.5H12.5zM1 12.5h10.5V23H1zm11.5 0H23V23H12.5z"/></svg>
+          <span><small>Windows</small>Microsoft Store</span>
+        </a>
+        <a href="https://testflight.apple.com/join/FyUX6DCG">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16.7 1c.1 1.4-.6 2.9-1.5 3.9-.9 1-2.3 1.7-3.6 1.6-.1-1.4.6-2.8 1.5-3.7C14 1.8 15.6 1.1 16.7 1ZM20 8.7c-2.9 1.8-3.4 6.1.6 8a13 13 0 0 1-2.1 4c-1 1.3-1.8 2.3-3.1 2.3-1.2 0-2-.8-3.5-.8s-2.4.8-3.6.8c-1.3 0-2.3-1.2-3.3-2.6-2.2-3.1-3.5-8.4-1.3-11.5a5.8 5.8 0 0 1 4.8-2.5c1.3 0 2.6.9 3.5.9.8 0 2.5-1.1 4-1 1.5.1 3 .8 4 2.4Z"/></svg>
+          <span><small>macOS beta</small>TestFlight</span>
+        </a>
+      </div>
+    </section>
+
+    <div class="gallery" role="group" aria-label="Desktop app features and screenshots">
+      <input type="radio" name="feature" id="mapping" checked>
+      <label for="mapping">
+        <strong><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/></svg>Key mapping</strong>
+        <span>Remap the keys, knob and joystick. Run a shortcut with one press.</span>
+      </label>
+      <a class="preview" href="desktop/keyboard.webp" title="Open full-size screenshot">
+        <img src="desktop/keyboard.webp" width="1920" height="1200" alt="Key 7 on the W909 mapped to Ctrl+Shift+P in the Windows shortcut editor">
+      </a>
+
+      <input type="radio" name="feature" id="profiles">
+      <label for="profiles">
+        <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Profiles</strong>
+        <span>Save your own layouts or start with presets for VS Code, Teams or Edge.</span>
+      </label>
+      <a class="preview" href="desktop/profiles.webp" title="Open full-size screenshot">
+        <img src="desktop/profiles.webp" width="1920" height="1200" alt="Starter gallery with a preview of the VS Code layout for macOS">
+      </a>
+
+      <input type="radio" name="feature" id="lighting">
+      <label for="lighting">
+        <strong><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>RGB lighting</strong>
+        <span>Preview effects and save a lighting preset for each profile.</span>
+      </label>
+      <a class="preview" href="desktop/lighting.webp" title="Open full-size screenshot">
+        <img src="desktop/lighting.webp" width="1920" height="1200" alt="Mono Water spectrum preview with brightness, speed and direction controls">
+      </a>
+
+      <input type="radio" name="feature" id="switching">
+      <label for="switching">
+        <strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4"/></svg>App switching</strong>
+        <span>Switch layouts automatically as you move between apps.</span>
+      </label>
+      <a class="preview" href="desktop/switching.webp" title="Open full-size screenshot">
+        <img src="desktop/switching.webp" width="1920" height="1200" alt="App switching rules assigning Microsoft Teams and VS Code to different onboard slots">
+      </a>
+    </div>
+
+    <footer>
+      <p>Use a USB cable to save changes to the pad. The 2.4 GHz receiver is read-only.</p>
+    </footer>
+  </main>
+</body>
+</html>

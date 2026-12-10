@@ -1,13 +1,23 @@
 # Syntax Keyboard Configurator
 
-A browser-based configurator for the **Syntax W909** macro pad (sold as the "W909 Pro" / "W909 Wireless macro"): 15 keys, a knob and a joystick.
-Remap everything right from a web page, with no app to download.
+Remap the 15 keys, knob and joystick on your **Syntax W909** macro pad (sold as the "W909 Pro" / "W909 Wireless macro"). Use the browser configurator without installing anything, or get the desktop app for Windows and macOS.
+
+## Get the desktop app
+
+Prefer a local app? **Syntax Keyboard Configurator** lets you save layouts on your computer, start with profiles for apps like VS Code and Teams, and switch layouts automatically as you change apps.
+
+- **Windows:** [Get it from the Microsoft Store](https://apps.microsoft.com/detail/9p9w88kvvztx?hl=en-US&gl=US&ocid=pdpshare)
+- **macOS:** [Join the beta on TestFlight](https://testflight.apple.com/join/FyUX6DCG)
+
+Use **Try demo** to explore without a pad, or connect the W909 with a USB cable to save changes. See the [desktop app guide](app/README.md) for setup and features.
+
+## Browser configurator
 
 **Try it without a keyboard:** open the page with `?demo` at the end of the address.
 
 ![screenshot](./screenshot.png)
 
-## Features
+### Features
 
 - **Remap any key, the knob press, the joystick press and its four directions,** and the knob's left/right turns.
 - **Actions:**
@@ -89,13 +99,16 @@ tools/               macOS command-line probe (Swift) and a protocol test harnes
 
 ### Native desktop companion
 
-The .NET MAUI Blazor Hybrid application lives in [`app/`](app/README.md), with native HID transports for Windows and Mac Catalyst. Start there for desktop build instructions, supported features, recovery safeguards and the current Mac validation status. The browser configurator below is unchanged.
+The .NET MAUI Blazor Hybrid application lives in [`app/`](app/README.md), with native HID transports for Windows and Mac Catalyst. Start there for desktop build instructions, supported features, recovery safeguards and the current Mac validation status.
+
+### Browser configurator and desktop download page
 
 Serve the `web/` folder locally:
 
 ```sh
 cd web && python3 -m http.server 8909
 # open http://localhost:8909  (or http://localhost:8909/?demo)
+# desktop app downloads: http://localhost:8909/desktop.html
 ```
 
 To test the protocol code against a real keyboard (macOS):
