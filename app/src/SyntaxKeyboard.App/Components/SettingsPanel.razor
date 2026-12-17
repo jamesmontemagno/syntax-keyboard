@@ -6,7 +6,7 @@
 <section class="library-panel background-panel" aria-label="Tray and startup">
     <div class="library-title">
         <h2>@(Mac ? "Menu bar & startup" : "Tray & startup")</h2>
-        <p>Choose what happens when you close the window and how Syntax Keyboard starts. These settings apply right away.</p>
+        <p>Choose what happens when you close the window and how @AppBranding.ShortName starts. These settings apply right away.</p>
     </div>
     <div class="preference-list">
         <div class="preference">
@@ -23,7 +23,7 @@
             <div>
                 <label for="pref-always-hide">@(Mac ? "Always keep running in the menu bar" : "Always hide to the system tray")</label>
                 <small id="pref-always-hide-help">@(Mac
-                    ? "Closing the window keeps Syntax Keyboard in the menu bar, even when automatic switching is off. Quit from the menu bar item."
+                    ? $"Closing the window keeps {AppBranding.ShortName} in the menu bar, even when automatic switching is off. Quit from the menu bar item."
                     : "Minimizing or closing the window hides it to the tray instead of the taskbar, even when automatic switching is off. Quit from the tray icon.")</small>
             </div>
         </div>
@@ -32,7 +32,7 @@
                    @bind="launchAtLogin" @bind:after="SetLaunchAtLogin" />
             <div>
                 <label for="pref-login">Launch at login</label>
-                <small id="pref-login-help">@(Mac ? "Opens Syntax Keyboard when you log in." : $"Starts in the {Place} when automatic switching is on or the app always hides there; otherwise the window opens.")
+                <small id="pref-login-help">@(Mac ? $"Opens {AppBranding.ShortName} when you log in." : $"Starts in the {Place} when automatic switching is on or the app always hides there; otherwise the window opens.")
                     @if (LoginNote is { } note) { <span class="preference-note">@note</span> }</small>
                 @if (loginState is LoginItemState.OffByUser or LoginItemState.NeedsApproval)
                 {

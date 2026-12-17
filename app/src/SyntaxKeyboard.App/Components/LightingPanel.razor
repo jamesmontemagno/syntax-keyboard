@@ -13,12 +13,12 @@
     <div class="library-content">
         <div class="library-list">
             <div class="library-heading"><h3>Recommended effects</h3></div>
-            @foreach (var scene in LightingGallery.All.Append(LightingGallery.FactoryDefault))
+            @foreach (var scene in LightingGallery.All.Append(LightingGallery.FactoryDefault).Select(DisplayBuiltIn))
             {
                 @SceneButton(scene, $"{LightingScene.Modes[scene.Mode]} / {(scene.IsOriginal ? "Protected factory setting" : "Firmware effect")}")
             }
             <div class="library-heading"><h3>Themed looks</h3></div>
-            @foreach (var scene in LightingGallery.Themes)
+            @foreach (var scene in LightingGallery.Themes.Select(DisplayBuiltIn))
             {
                 @SceneButton(scene, $"{LightingScene.Modes[scene.Mode]} / Themed look")
             }
@@ -205,7 +205,7 @@
             if (selected is not null)
                 selected = savedScenes.FirstOrDefault(s => s.Id == selected.Id)
                     ?? preservedScenes.FirstOrDefault(s => s.Id == selected.Id)
-                    ?? LightingGallery.Catalog.FirstOrDefault(s => s.Id == selected.Id)
+                    ?? LightingGallery.Catalog.Where(s => s.Id == selected.Id).Select(DisplayBuiltIn).FirstOrDefault()
                     ?? selected;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -215,6 +215,13 @@
         }
         await InvokeAsync(StateHasChanged);
     }
+
+    private static LightingScene DisplayBuiltIn(LightingScene scene) => !AppBranding.IsMac ? scene : scene.Name switch
+    {
+        "Constant / Syntax Amber" => scene with { Name = "Constant / Amber" },
+        "Amber pulse" => scene with { Description = "A slow amber breathe." },
+        _ => scene
+    };
 
     private void Select(LightingScene scene)
     {

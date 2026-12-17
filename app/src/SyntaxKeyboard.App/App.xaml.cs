@@ -11,7 +11,7 @@ public partial class App : Application
 	{
 		return new Window(new MainPage())
 		{
-			Title = "Syntax Keyboard Configurator",
+			Title = AppBranding.IsMac ? AppBranding.MacName : "Syntax Keyboard Configurator",
 			Width = 1280,
 			Height = 860,
 			MinimumWidth = 820,

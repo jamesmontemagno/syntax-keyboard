@@ -13,9 +13,9 @@
         <label class="check"><input type="checkbox" @bind="enabled" disabled="@(Busy || !Ready)" /> Automatically switch onboard slots</label>
         <p class="hint">Off by default. Saving with this enabled authorizes slot switches, and profile loads for rules with a profile, while connected by cable.
             @(Preferences.KeepRunningInBackground
-                ? $"While it's on, closing the window keeps Syntax Keyboard running in the {Place} so rules keep working."
+                ? $"While it's on, closing the window keeps {AppBranding.ShortName} running in the {Place} so rules keep working."
                 : Preferences.AlwaysHideToTray
-                    ? $"Closing the window keeps Syntax Keyboard in the {Place}, so rules keep working."
+                    ? $"Closing the window keeps {AppBranding.ShortName} in the {Place}, so rules keep working."
                     : "Closing the window quits the app and stops switching.")
             <button type="button" class="link" @onclick="OpenSettings">Change this in Settings</button>.</p>
         <div class="switching-state" role="status">

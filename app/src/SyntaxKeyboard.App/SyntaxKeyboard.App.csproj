@@ -22,6 +22,7 @@
 
         <!-- Display name -->
         <ApplicationTitle>Syntax Keyboard Configurator</ApplicationTitle>
+        <ApplicationTitle Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">W909 Keyboard Configurator</ApplicationTitle>
 
         <!-- App Identifier -->
         <ApplicationId>com.syntaxkeyboard.desktop</ApplicationId>
@@ -52,6 +53,10 @@
     <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
         <!-- Regenerate with tools/generate-tray-icons.py. -->
         <EmbeddedResource Include="Platforms\Windows\Tray\*.ico" LogicalName="tray.%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+        <Content Remove="wwwroot\syntax-wordmark.svg" />
     </ItemGroup>
 
     <ItemGroup>

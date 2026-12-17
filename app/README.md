@@ -4,8 +4,8 @@ A local .NET MAUI Blazor Hybrid companion for the Syntax W909. The Razor editor 
 
 ## Get the app
 
-- **Windows:** [Microsoft Store](https://apps.microsoft.com/detail/9p9w88kvvztx?hl=en-US&gl=US&ocid=pdpshare)
-- **macOS:** [TestFlight beta](https://testflight.apple.com/join/FyUX6DCG)
+- **Windows:** [Syntax Keyboard Configurator on the Microsoft Store](https://apps.microsoft.com/detail/9p9w88kvvztx?hl=en-US&gl=US&ocid=pdpshare)
+- **macOS:** [W909 Keyboard Configurator beta on TestFlight](https://testflight.apple.com/join/FyUX6DCG)
 
 ## Status
 
@@ -82,7 +82,7 @@ When the pad is unplugged, automation waits and switches again once a writable U
 
 Open the **Settings** tab (the gear at the end of the tabs). Its **Tray & startup** card (**Menu bar & startup** on Mac) applies immediately; the switching hint on App switching links there too:
 
-- **Keep running in the system tray / menu bar when the window is closed** (on by default) only takes effect while automatic switching is on. Closing the window then hides it and monitoring continues. The tray icon is a yellow `1` or `2` for the active onboard slot, gray while automation is paused, and an outlined dash with no pad connected; the Mac menu bar item shows the slot number, "paused", or a dash. Both offer the pad status, **Pause/Resume automatic switching**, **Use onboard slot 1/2**, **Open Syntax Keyboard** and **Quit**. Picking a slot there pauses automation until you resume it, so your choice sticks. Slot picks are refused while an edit is unsaved or the connection isn't a writable USB one. With switching off, or with this setting off, closing the window quits the app as before.
+- **Keep running in the system tray / menu bar when the window is closed** (on by default) only takes effect while automatic switching is on. Closing the window then hides it and monitoring continues. The tray icon is a yellow `1` or `2` for the active onboard slot, gray while automation is paused, and an outlined dash with no pad connected; the Mac menu bar item shows the slot number, "paused", or a dash. Both show the pad status and let you **Pause/Resume automatic switching**, **Use onboard slot 1/2**, open the app, or quit it. Picking a slot there pauses automation until you resume it, so your choice sticks. Slot picks are refused while an edit is unsaved or the connection isn't a writable USB one. With switching off, or with this setting off, closing the window quits the app as before.
 - **Always hide to the system tray** (**Always keep running in the menu bar** on Mac) is off by default. When on, the tray icon or menu bar item stays available even with automatic switching off. On Windows, minimizing or closing the window hides it to the tray instead of the taskbar; on Mac, closing the window keeps the app in the menu bar. Quit from the tray icon or menu bar item. Login starts with this on stay hidden too.
 - **Launch at login** is off by default. Store (MSIX) builds use the package's `StartupTask`. Unpackaged development builds write the per-user `HKCU\...\CurrentVersion\Run` value `SyntaxKeyboard`. Mac uses `SMAppService.mainApp` (macOS 13+) and opens the window at login. Windows login starts pass `--background`, so the app starts hidden in the tray when switching and keep-running are on, or when always-hide is on; otherwise the window opens. If the startup entry is turned off in Task Manager or Windows Settings, the checkbox is disabled and **Open Startup apps settings** takes you there. On Mac, an entry awaiting approval in Login Items shows **Open Login Items settings**.
 - **Connect automatically over USB** (on by default) scans every few seconds for a cable-connected pad, connects and reads its settings without changing anything, and reconnects after an unplug. Choosing **Disconnect** pauses this until you connect again or turn the setting back on. The 2.4G receiver never connects automatically.

@@ -524,6 +524,12 @@ dt { color: var(--muted); } dd { margin: 0; color: var(--text); }
 .app-footer { display: flex; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); padding: 20px 0; margin-top: 40px; color: #a2a3a8; font-size: 9px; letter-spacing: .08em; }
 #blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: #4a252e; color: #ffdae2; padding: 16px; z-index: 99; }
 #blazor-error-ui a { color: inherit; margin-left: 12px; text-underline-offset: 3px; }
+@media (1160px < width <= 1240px) {
+    .mac-app-bar { flex-wrap: wrap; row-gap: 0; }
+    .mac-app-bar .app-tabs { order: 3; width: 100%; padding: 0; overflow-x: auto; }
+    .mac-app-bar .app-tabs button { padding: 11px 14px; white-space: nowrap; }
+    .mac-app-bar .bar-status, .mac-app-bar .brand { min-height: 60px; }
+}
 @media (max-width: 1160px) {
     .app-bar { flex-wrap: wrap; row-gap: 0; }
     .app-tabs { order: 3; width: 100%; padding: 0; overflow-x: auto; }

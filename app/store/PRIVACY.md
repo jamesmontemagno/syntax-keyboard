@@ -1,8 +1,7 @@
-# Syntax Keyboard privacy
+# W909 desktop configurator privacy
 
-Syntax Keyboard is a community-built desktop companion for the Syntax W909 macro pad,
-using official Syntax branding with permission.
-No account is required.
+W909 Keyboard Configurator (macOS) and Syntax Keyboard Configurator (Windows) are
+community-built desktop companions for the W909 macro pad. No account is required.
 
 ## What stays on your computer
 

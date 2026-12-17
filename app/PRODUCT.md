@@ -38,7 +38,7 @@ Windows and Mac Catalyst share the feature scope. A signed Apple Silicon Mac bui
 
 ## Brand Commitments
 
-Inherit the existing Syntax wordmark and dark/yellow identity. The Syntax team has granted permission to use its official branding, as confirmed by the project owner. Branding permission does not by itself establish the Store publisher or imply endorsement. Use a flat clickable pad with an adjacent editor, explicit Apply and native desktop window/file interactions.
+Keep the dark/yellow identity on both platforms. Windows retains the Syntax name and wordmark with permission; macOS is W909 Keyboard Configurator and does not show the Syntax wordmark. Branding permission does not by itself establish the Store publisher or imply endorsement. Use a flat clickable pad with an adjacent editor, explicit Apply and native desktop window/file interactions.
 
 ## Product Principles
 

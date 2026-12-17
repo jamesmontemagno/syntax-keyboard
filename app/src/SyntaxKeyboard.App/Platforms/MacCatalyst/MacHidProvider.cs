@@ -11,7 +11,7 @@ public sealed class MacHidProvider : IHidProvider
         Visit((device, vendor, product) =>
         {
             if (Number(device, "MaxFeatureReportSize") < 41) return;
-            result.Add(new(Identity(device), "Syntax W909", vendor, product));
+            result.Add(new(Identity(device), "W909", vendor, product));
         });
         return result.DistinctBy(d => d.Id).OrderBy(d => d.IsReadOnly).ToArray();
     });

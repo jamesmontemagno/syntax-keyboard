@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Guided native Mac App Store screenshots. Run on a Mac after building the Mac Catalyst app.
-# Usage: app/tools/store/capture-native-macos.sh <path-to-SyntaxKeyboard.App.app> [output-folder]
+# Usage: app/tools/store/capture-native-macos.sh <path-to-built.app> [output-folder]
 # Terminal needs Accessibility (to size the window) and Screen Recording permission.
 set -euo pipefail
 
@@ -24,7 +24,7 @@ steps=(
 )
 for step in "${steps[@]}"; do
   file="${step%%|*}"
-  read -r -p "${step#*|} Press Enter, then click the Syntax Keyboard window. " _
+  read -r -p "${step#*|} Press Enter, then click the $name window. " _
   screencapture -o -W -x "$out/$file.png"
   echo "Saved $out/$file.png ($(sips -g pixelWidth -g pixelHeight "$out/$file.png" | awk '/pixel/ {printf $2" "}'))"
 done

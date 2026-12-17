@@ -56,7 +56,7 @@ class ReleaseTests(unittest.TestCase):
 
     @patch("subprocess.run")
     @patch("subprocess.check_output")
-    def test_mac_package_checks_requested_build_number_and_webview_entitlement(self, check_output, run):
+    def test_mac_package_checks_branding_build_number_and_webview_entitlement(self, check_output, run):
         entitlements = {"com.apple.security.app-sandbox": True,
                         "com.apple.security.device.usb": True}
         check_output.side_effect = lambda command, **kwargs: (
@@ -67,11 +67,14 @@ class ReleaseTests(unittest.TestCase):
             contents = root / "SyntaxKeyboard.app" / "Contents"
             (contents / "MacOS").mkdir(parents=True)
             (contents / "MacOS" / "SyntaxKeyboard").write_bytes(b"fixture")
-            with (contents / "Info.plist").open("wb") as stream:
-                plistlib.dump({"CFBundleExecutable": "SyntaxKeyboard",
-                               "CFBundleIdentifier": "com.example.keyboard",
-                               "CFBundleShortVersionString": "1.2.3",
-                               "CFBundleVersion": "42"}, stream)
+            info_path = contents / "Info.plist"
+            info = {"CFBundleExecutable": "SyntaxKeyboard",
+                    "CFBundleName": "W909 Keyboard Configurator",
+                    "CFBundleDisplayName": "W909 Keyboard Configurator",
+                    "CFBundleIdentifier": "com.example.keyboard",
+                    "CFBundleShortVersionString": "1.2.3",
+                    "CFBundleVersion": "42"}
+            info_path.write_bytes(plistlib.dumps(info))
             (root / "publish").mkdir()
             (root / "publish" / "SyntaxKeyboard.pkg").write_bytes(b"package")
             output = Path(directory) / "candidate"
@@ -79,6 +82,21 @@ class ReleaseTests(unittest.TestCase):
             environment = {"BUNDLE_ID": "com.example.keyboard", "VERSION": "1.2.3",
                            "BUILD_NUMBER": "42", "GITHUB_RUN_NUMBER": "17"}
             with patch.dict(os.environ, environment), patch.object(sys, "argv", [str(script), str(root), str(output)]):
+                for key in ("CFBundleName", "CFBundleDisplayName"):
+                    with self.subTest(key=key):
+                        info_path.write_bytes(plistlib.dumps(info | {key: "Syntax Keyboard Configurator"}))
+                        with self.assertRaisesRegex(ValueError, "must match the Mac App Store listing"):
+                            runpy.run_path(str(script))
+                        self.assertFalse(output.exists())
+                info_path.write_bytes(plistlib.dumps(info))
+                web_assets = contents / "Resources" / "wwwroot"
+                web_assets.mkdir(parents=True)
+                wordmark = web_assets / "syntax-wordmark.svg"
+                wordmark.touch()
+                with self.assertRaisesRegex(ValueError, "must not include the Syntax wordmark"):
+                    runpy.run_path(str(script))
+                self.assertFalse(output.exists())
+                wordmark.unlink()
                 for network_client in (None, False):
                     with self.subTest(network_client=network_client):
                         if network_client is not None:
