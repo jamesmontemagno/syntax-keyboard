@@ -1,7 +1,8 @@
-"""Fail packaging if the signed Mac payload is not universal and sandboxed."""
-import plistlib
+"""Validate the signed Mac payload's architecture, identity, branding and sandbox."""
+import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,12 @@ if (
     or info["CFBundleVersion"] != os.environ["BUILD_NUMBER"]
 ):
     raise ValueError("The signed app identity/version does not match the candidate.")
+listing = Path(__file__).resolve().parents[2] / "store" / "listing.en-US.json"
+display_name = json.loads(listing.read_text(encoding="utf-8"))["macosListing"]["name"]
+if info.get("CFBundleName") != display_name or info.get("CFBundleDisplayName") != display_name:
+    raise ValueError(f"CFBundleName and CFBundleDisplayName must match the Mac App Store listing: {display_name}.")
+if next(app.rglob("syntax-wordmark.svg"), None) is not None:
+    raise ValueError("The Mac bundle must not include the Syntax wordmark.")
 subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
 subprocess.run(["pkgutil", "--check-signature", str(packages[0])], check=True)
 entitlements = subprocess.check_output(["codesign", "-d", "--entitlements", ":-", str(app)])

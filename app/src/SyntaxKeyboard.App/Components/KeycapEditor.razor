@@ -12,6 +12,7 @@
     <div class="keycap-spares" role="group" aria-labelledby="keycap-spares-label">
         @foreach (var spare in Keycaps.Spares)
         {
+            if (AppBranding.IsMac && spare.Color == "syntax") { continue; }
             var on = spare.Legend == legend && spare.Color == color;
             <button type="button" class="spare-cap @(Keycaps.LegendLength(spare.Legend) > 2 ? "long" : "") @(on ? "on" : "")" style="@Swatch(spare.Color)"
                     title="@($"{spare.Name} keycap")" aria-label="@($"{spare.Name} keycap")" aria-pressed="@(on ? "true" : "false")"

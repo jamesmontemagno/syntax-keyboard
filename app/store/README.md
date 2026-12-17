@@ -122,8 +122,11 @@ Ready-to-paste English copy is in [listing.en-US.json](listing.en-US.json):
 `windowsListing` contains the Microsoft Store name, short description,
 description, feature bullets and release notes; `macosListing` contains the Mac
 App Store name, subtitle, promotional text, description, keywords and release
-notes. The name is **Syntax Keyboard Configurator** on both stores. App Store
-name, subtitle, promotional-text and keyword lengths follow
+notes. The Microsoft Store name remains **Syntax Keyboard Configurator**. Rename
+the existing App Store Connect listing to **W909 Keyboard Configurator** without
+changing the bundle ID or creating a new record. The Mac package check requires
+the bundle names to match the listing and the app to omit the Syntax wordmark.
+App Store name, subtitle, promotional-text and keyword lengths follow
 [Apple's product-page limits](https://developer.apple.com/app-store/product-page/).
 The JSON is a copy deck, not an automated Store submission; paste each field
 into the matching language listing in Partner Center or App Store Connect.
@@ -239,10 +242,10 @@ saved nor enabled. The script refuses to start if the app is already running,
 because it is single-instance. The "Last focused" button shows a live process
 name, so check it before uploading.
 
-**Mac: still required on a Mac.** Mac Catalyst cannot run on Windows, so no Mac
-screenshots are included. Don't substitute Windows or shared-UI captures. On a
-Mac, build the app and run the guided helper. Terminal needs Accessibility and
-Screen Recording permission:
+**Mac: capture the renamed app on a Mac.** Replace any old branded images in
+App Store Connect with native captures of **W909 Keyboard Configurator**. Don't
+substitute Windows or shared-UI captures. On a Mac, build the app and run the
+guided helper. Terminal needs Accessibility and Screen Recording permission:
 
 ```bash
 bash app/tools/store/capture-native-macos.sh <path-to-built.app>
@@ -298,10 +301,10 @@ and copy taken from the [listing](listing.en-US.json). See
 [provenance](assets/marketing/provenance.json).
 
 They are **not Store screenshots**: they add logos and marketing text, and the
-window chrome is drawn rather than captured. The Mac slides were rendered on
-Windows, so they don't show that the Mac app runs. Upload the native captures
-above to the Stores instead. These slides were composed outside this repo and
-nothing regenerates or checks them, so replace them by hand when the UI changes.
+window chrome is drawn rather than captured. The Mac slides predate the rename
+and still carry the old branding; don't reuse them for the Mac release. Upload
+the native captures above instead. These slides were composed outside this repo
+and nothing regenerates or checks them.
 
 ## Acceptance before production
 

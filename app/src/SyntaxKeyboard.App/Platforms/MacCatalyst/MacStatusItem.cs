@@ -28,7 +28,7 @@ internal sealed class MacStatusItem : IDisposable
         item = ObjC.Send(ObjC.Send(bar, ObjC.Sel("statusItemWithLength:"), -1.0), ObjC.Sel("retain"));
         var button = ObjC.Send(item, ObjC.Sel("button"));
         using (var symbol = new NSString("keyboard"))
-        using (var description = new NSString("Syntax Keyboard"))
+        using (var description = new NSString(AppBranding.MacName))
         {
             var image = ObjC.Send(ObjC.Class("NSImage"), ObjC.Sel("imageWithSystemSymbolName:accessibilityDescription:"), symbol.Handle, description.Handle);
             if (image != 0)
@@ -39,7 +39,7 @@ internal sealed class MacStatusItem : IDisposable
             }
         }
         // The menu is rebuilt in menuNeedsUpdate: just before it opens, so it always shows the current state.
-        using (var title = new NSString("Syntax Keyboard"))
+        using (var title = new NSString(AppBranding.MacName))
             menu = ObjC.Send(ObjC.Send(ObjC.Class("NSMenu"), ObjC.Sel("alloc")), ObjC.Sel("initWithTitle:"), title.Handle);
         ObjC.SendBool(menu, ObjC.Sel("setAutoenablesItems:"), false);
         ObjC.Send(menu, ObjC.Sel("setDelegate:"), menuTarget.Handle);
@@ -56,7 +56,7 @@ internal sealed class MacStatusItem : IDisposable
         var button = ObjC.Send(item, ObjC.Sel("button"));
         var title = pad.Session is null ? " -" : $" {(pad.ActiveSlot ?? 0) + 1}{(pad.Pause == SwitchingPause.None ? "" : " paused")}";
         if (title != shownTitle) SetText(button, "setTitle:", shownTitle = title);
-        var tip = $"Syntax Keyboard\n{pad.SlotLabel}\n{pad.AutomationLabel}";
+        var tip = $"{AppBranding.MacName}\n{pad.SlotLabel}\n{pad.AutomationLabel}";
         if (tip != shownTip) SetText(button, "setToolTip:", shownTip = tip);
     }
 
@@ -78,8 +78,8 @@ internal sealed class MacStatusItem : IDisposable
             if (pad.ActiveSlot == slot) ObjC.SendLong(entry, ObjC.Sel("setState:"), 1); // NSControlStateValueOn
         }
         AddSeparator(target);
-        Add(target, "Open Syntax Keyboard", "openApp:");
-        Add(target, "Quit Syntax Keyboard", "quitApp:", key: "q");
+        Add(target, $"Open {AppBranding.MacName}", "openApp:");
+        Add(target, $"Quit {AppBranding.MacName}", "quitApp:", key: "q");
     }
 
     internal async void UseSlot(byte slot)

@@ -4,10 +4,10 @@ Remap the 15 keys, knob and joystick on your **Syntax W909** macro pad (sold as 
 
 ## Get the desktop app
 
-Prefer a local app? **Syntax Keyboard Configurator** lets you save layouts on your computer, start with profiles for apps like VS Code and Teams, and switch layouts automatically as you change apps.
+Prefer a local app? Save layouts on your computer, start with profiles for apps like VS Code and Teams, and switch layouts automatically as you change apps.
 
-- **Windows:** [Get it from the Microsoft Store](https://apps.microsoft.com/detail/9p9w88kvvztx?hl=en-US&gl=US&ocid=pdpshare)
-- **macOS:** [Join the beta on TestFlight](https://testflight.apple.com/join/FyUX6DCG)
+- **Windows:** [Syntax Keyboard Configurator on the Microsoft Store](https://apps.microsoft.com/detail/9p9w88kvvztx?hl=en-US&gl=US&ocid=pdpshare)
+- **macOS:** [W909 Keyboard Configurator beta on TestFlight](https://testflight.apple.com/join/FyUX6DCG)
 
 Use **Try demo** to explore without a pad, or connect the W909 with a USB cable to save changes. See the [desktop app guide](app/README.md) for setup and features.
 

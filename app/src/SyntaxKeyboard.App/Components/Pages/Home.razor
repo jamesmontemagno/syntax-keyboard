@@ -8,10 +8,17 @@
 @inject KeycapStore Caps
 @inject ILogger<Home> Logger
 
-<PageTitle>Syntax Keyboard</PageTitle>
+<PageTitle>@AppBranding.ShortName</PageTitle>
 
-<header class="app-bar">
-    <h1 class="brand"><img src="syntax-wordmark.svg" alt="Syntax" /><span>Keyboard</span></h1>
+<header class="app-bar @(AppBranding.IsMac ? "mac-app-bar" : null)">
+    @if (AppBranding.IsMac)
+    {
+        <h1 class="brand">@AppBranding.MacName</h1>
+    }
+    else
+    {
+        <h1 class="brand"><img src="syntax-wordmark.svg" alt="Syntax" /><span>Keyboard</span></h1>
+    }
     <nav class="app-tabs" aria-label="Main navigation">
         <button aria-current="@(activeTab == "keyboard" ? "page" : null)" @onclick='() => ShowTab("keyboard")' disabled="@(busy || HasLightingPreview)">Keyboard</button>
         <button aria-current="@(activeTab == "profiles" ? "page" : null)" @onclick='() => ShowTab("profiles")' disabled="@(busy || HasLightingPreview)">Profiles</button>
@@ -179,7 +186,7 @@
         </aside>
     </section>
     </div>
-    <footer class="app-footer"><span>LOCAL BY DESIGN. BUILT FOR YOUR SYNTAX PAD.</span><span>Community companion / open source</span></footer>
+    <footer class="app-footer"><span>@(AppBranding.IsMac ? "LOCAL BY DESIGN. BUILT FOR YOUR W909." : "LOCAL BY DESIGN. BUILT FOR YOUR SYNTAX PAD.")</span><span>Community companion / open source</span></footer>
 </main>
 
 @code {
@@ -427,7 +434,7 @@
         await SyncFromPad();
     }
 
-    private Task Scan() => Run("Looking for your Syntax pad...", async () =>
+    private Task Scan() => Run(AppBranding.IsMac ? "Looking for your W909..." : "Looking for your Syntax pad...", async () =>
     {
         devices = await Provider.DiscoverAsync();
         deviceId = devices.FirstOrDefault()?.Id ?? "";
