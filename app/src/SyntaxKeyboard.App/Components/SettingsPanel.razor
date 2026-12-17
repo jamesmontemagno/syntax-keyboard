@@ -55,8 +55,8 @@
 @code {
     [Parameter] public AppPreferences Preferences { get; set; } = new();
     [Parameter] public EventCallback<AppPreferences> SavePreferences { get; set; }
-    private static bool Mac => OperatingSystem.IsMacCatalyst();
-    private static string Place => PadController.BackgroundPlace;
+    private static bool Mac => AppBranding.IsMac;
+    private static string Place => Mac ? "menu bar" : "system tray";
     private bool savingPreference, savingLogin;
     private LoginItemState loginState = LoginItemState.Unavailable;
     private string? loginError;

@@ -12,6 +12,7 @@ Directory.CreateDirectory(data);
 var profiles = new ProfileLibrary(Path.Combine(data, "Profiles"));
 var lights = new LightingLibrary(Path.Combine(data, "Lighting"));
 var switching = new AppSwitchStore(Path.Combine(data, "AppSwitching.json"));
+var previewPlatform = AppBranding.IsMac ? "macOS" : "Windows";
 await profiles.EnsureDefaultsAsync();
 var calm = LightingGallery.All.Single(s => s.Mode == 4) with { Id = Guid.NewGuid(), Name = "Calm blue" };
 await lights.SaveAsync(calm);
@@ -27,8 +28,9 @@ foreach (var platform in new[] { "Windows", "macOS" })
     }
 }
 await switching.SaveAsync(new(false, 0,
-    [new("Code.exe", 0, ProfileId: created["VS Code / Windows"]), new("ms-teams.exe", 1, ProfileId: created["Microsoft Teams / Windows"]),
-     new("slack.exe", 1)]));
+    [new(AppBranding.IsMac ? "com.microsoft.VSCode" : "Code.exe", 0, ProfileId: created[$"VS Code / {previewPlatform}"]),
+     new(AppBranding.IsMac ? "com.microsoft.teams2" : "ms-teams.exe", 1, ProfileId: created[$"Microsoft Teams / {previewPlatform}"]),
+     new(AppBranding.IsMac ? "com.tinyspeck.slackmacgap" : "slack.exe", 1)]));
 builder.Services.AddSingleton(profiles);
 builder.Services.AddSingleton(lights);
 builder.Services.AddSingleton(switching);
@@ -73,16 +75,27 @@ sealed class NoForeground : IForegroundApplicationSource
 sealed class SampleRunningApps : IRunningApplicationSource
 {
     public Task<IReadOnlyList<RunningApplication>> GetRunningAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<RunningApplication>>(
-        [
-            new("Code.exe", "Visual Studio Code"),
-            new("ms-teams.exe", "Microsoft Teams"),
-            new("msedge.exe", "Microsoft Edge"),
-            new("obs64.exe", "OBS Studio"),
-            new("Figma.exe", "Figma"),
-            new("Spotify.exe", "Spotify"),
-            new("WindowsTerminal.exe", "Windows Terminal"),
-        ]);
+        Task.FromResult<IReadOnlyList<RunningApplication>>(AppBranding.IsMac
+            ?
+            [
+                new("com.microsoft.VSCode", "Visual Studio Code"),
+                new("com.microsoft.teams2", "Microsoft Teams"),
+                new("com.microsoft.edgemac", "Microsoft Edge"),
+                new("com.obsproject.obs-studio", "OBS Studio"),
+                new("com.figma.Desktop", "Figma"),
+                new("com.spotify.client", "Spotify"),
+                new("com.apple.Terminal", "Terminal"),
+            ]
+            :
+            [
+                new("Code.exe", "Visual Studio Code"),
+                new("ms-teams.exe", "Microsoft Teams"),
+                new("msedge.exe", "Microsoft Edge"),
+                new("obs64.exe", "OBS Studio"),
+                new("Figma.exe", "Figma"),
+                new("Spotify.exe", "Spotify"),
+                new("WindowsTerminal.exe", "Windows Terminal"),
+            ]);
 }
 
 sealed class DemoLoginItem : ILoginItemService

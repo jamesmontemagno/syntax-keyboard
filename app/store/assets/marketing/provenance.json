@@ -17,5 +17,17 @@
     "macos/04-lighting.png": "2880x1800",
     "macos/05-app-switching.png": "2880x1800",
     "macos/06-settings.png": "2880x1800"
+  },
+  "w909Macos": {
+    "source": "W909-branded Razor components captured in StorePreview on Edge for Windows with demo transport and fictional Mac sample apps.",
+    "limitation": "The Mac app was not run. Window chrome is drawn and the slides use Open Sans rather than the macOS system font.",
+    "screenshots": {
+      "macos-w909/01-keyboard.png": "2880x1800",
+      "macos-w909/02-profiles.png": "2880x1800",
+      "macos-w909/03-gallery.png": "2880x1800",
+      "macos-w909/04-lighting.png": "2880x1800",
+      "macos-w909/05-app-switching.png": "2880x1800",
+      "macos-w909/06-settings.png": "2880x1800"
+    }
   }
 }

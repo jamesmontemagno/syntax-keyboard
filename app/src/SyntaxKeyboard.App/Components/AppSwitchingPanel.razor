@@ -147,8 +147,8 @@
     [Parameter] public EventCallback OpenSettings { get; set; }
     [Parameter] public EventCallback Resume { get; set; }
     [Parameter] public EventCallback Pause { get; set; }
-    private static bool Mac => OperatingSystem.IsMacCatalyst();
-    private static string Place => PadController.BackgroundPlace;
+    private static bool Mac => AppBranding.IsMac;
+    private static string Place => Mac ? "menu bar" : "system tray";
     private AppSwitchSettings? previous;
     private bool enabled;
     private byte fallback;
