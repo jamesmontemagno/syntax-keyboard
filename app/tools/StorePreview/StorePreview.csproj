@@ -4,6 +4,7 @@
     <RootNamespace>SyntaxKeyboard.App</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);STORE_PREVIEW</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\SyntaxKeyboard.Core\SyntaxKeyboard.Core.csproj" />

@@ -1,9 +1,11 @@
 # Store release setup
 
-These workflows package the community-built Syntax Keyboard companion, using
-official Syntax branding with the team's permission. They do
-not reserve names, create Store entries, change repository secrets, or publish
-anything just by being committed. No Store upload has been performed locally.
+These workflows package the community-built Syntax Keyboard companion for
+Windows and W909 Keyboard Configurator for Mac. Syntax branding is retained on
+Windows with the team's permission; the Mac app uses W909 branding without the
+Syntax wordmark. They do not reserve names, create Store entries, change
+repository secrets, or publish anything just by being committed. No Store
+upload has been performed locally.
 
 The implementation follows the workflow and repository-secret conventions in
 [app-fire-calculator](https://github.com/jamesmontemagno/app-fire-calculator/tree/b6121f2c1482029b34c6e617b84daa257ffbc05d/.github/workflows).
@@ -51,9 +53,10 @@ signing credentials or use `pull_request_target` for untrusted code.
 
 ## One-time Store work
 
-1. Reserve **Syntax Keyboard Configurator** and record the real identifiers.
-   The project's `ApplicationTitle` must match that reserved name; MAUI uses it
-   for the Windows package and application display names. The release validator
+1. Reserve **Syntax Keyboard Configurator** for Windows and
+   **W909 Keyboard Configurator** for Mac; record each product's identifiers.
+   The Windows `ApplicationTitle` must match the Windows reserved name; MAUI
+   uses it for the Windows package and application display names. The release validator
    checks both names in the x64 and ARM64 payloads against `windowsListing.name`
    in [listing copy](listing.en-US.json). The development identity in the app
    is not a Partner Center association and must not be used as one.
@@ -77,11 +80,11 @@ signing credentials or use `pull_request_target` for untrusted code.
 6. Publish and review [the privacy policy](PRIVACY.md) at a stable public URL.
    The proposed URL in [listing copy](listing.en-US.json) only works after these
    files are on a publicly accessible default branch.
-7. Official Syntax branding permission has been confirmed by the project owner.
-   The hero uses the bundled official wordmark, and the Store icon retains this
-   project's original keyboard glyph. Keep the actual Store publisher accurate:
-   branding permission does not by itself establish company ownership,
-   sponsorship or endorsement.
+7. Official Syntax branding permission has been confirmed by the project owner
+   for Windows. The Windows hero uses the bundled official wordmark, and the
+   Store icon retains this project's original keyboard glyph. Keep the actual
+   Store publisher accurate: branding permission does not by itself establish
+   company ownership, sponsorship or endorsement.
 
 ## GitHub configuration
 
@@ -188,14 +191,18 @@ npm ci --prefix app\tools\store --ignore-scripts
 python app\tools\store\generate_assets.py
 ```
 
-Six [shared-UI previews](assets/shared-ui-previews/) show the actual shipped Razor
+The [shared-UI previews](assets/shared-ui-previews/) show the actual shipped Razor
 components with isolated fictional fixtures and the real demo transport. They
 contain no synthetic operating-system chrome, marketing overlays or real device
 data. They are **not native Windows/Mac screenshots** and are explicitly marked
 `releaseReady: false` in [provenance](assets/shared-ui-previews/provenance.json).
 Do not upload them as proof that either native app was run.
 
-To reproduce them, start the isolated host in one terminal:
+The [W909-branded Mac Gallery preview](assets/shared-ui-previews/03-gallery-macos-w909.png)
+sits alongside the original Syntax-branded Mac Gallery preview. Regenerate the
+W909 preview with the Mac marketing capture below.
+
+To reproduce the original six previews, start the isolated host in one terminal:
 
 ```powershell
 $env:SYNTAX_PREVIEW_DATA = Join-Path (Resolve-Path .) 'artifacts\fresh-store-fixtures'
@@ -293,18 +300,38 @@ the separate optional hero is **not** a screenshot.
 
 ### Marketing images
 
-[assets/marketing](assets/marketing/) holds six branded slides per platform for
-the website, social posts and press: Windows at 3840x2160 and Mac at 2880x1800.
-Each one frames a demo-mode capture of the app's real Razor components in drawn
-Windows 11 or macOS window chrome on a Syntax-yellow background, with a headline
-and copy taken from the [listing](listing.en-US.json). See
-[provenance](assets/marketing/provenance.json).
+[assets/marketing](assets/marketing/) holds branded slides for the website,
+social posts and press. The [W909 Keyboard Configurator set](assets/marketing/macos-w909/)
+contains six 2880x1800 Mac slides without the Syntax wordmark. The
+[original Syntax-branded Mac set](assets/marketing/macos/) is retained for
+reference only; do not use it for the Mac release. The Windows set is unchanged.
+See [provenance](assets/marketing/provenance.json).
 
 They are **not Store screenshots**: they add logos and marketing text, and the
-window chrome is drawn rather than captured. The Mac slides predate the rename
-and still carry the old branding; don't reuse them for the Mac release. Upload
-the native captures above instead. These slides were composed outside this repo
-and nothing regenerates or checks them.
+window chrome is drawn rather than captured. Upload the native Mac captures
+above for App Store Connect instead.
+
+To regenerate only the W909-branded Mac slides and Gallery preview,
+start the preview host with a fresh fixture directory and the preview-only Mac
+identity in one PowerShell terminal:
+
+```powershell
+$env:SYNTAX_PREVIEW_PLATFORM = 'macOS'
+$env:SYNTAX_PREVIEW_DATA = Join-Path $env:TEMP ('w909-marketing-fixtures-' + [guid]::NewGuid())
+dotnet run --project app\tools\StorePreview -c Release --urls http://127.0.0.1:8918
+```
+
+In another terminal, run:
+
+```powershell
+npm ci --prefix app\tools\store --ignore-scripts
+npm run --prefix app\tools\store capture-macos-marketing
+```
+
+This override is compiled only into StorePreview; it does not change the
+Windows or Mac app. The capture runs on Edge for Windows with demo data and
+drawn window chrome, so it remains marketing artwork—not evidence of a native
+Mac run and not suitable for App Store screenshot slots.
 
 ## Acceptance before production
 

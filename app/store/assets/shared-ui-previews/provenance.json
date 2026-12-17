@@ -10,7 +10,9 @@
     "02-profiles.png",
     "03-gallery-windows.png",
     "03-gallery-macos.png",
+    "03-gallery-macos-w909.png",
     "04-lighting.png",
     "05-app-switching.png"
-  ]
+  ],
+  "macosPlatformBranding": "03-gallery-macos-w909.png uses the StorePreview-only SYNTAX_PREVIEW_PLATFORM=macOS override; 03-gallery-macos.png preserves the original Syntax-branded preview."
 }

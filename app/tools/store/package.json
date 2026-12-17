@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "capture": "node capture.mjs"
+    "capture": "node capture.mjs",
+    "capture-macos-marketing": "node capture-macos-marketing.mjs"
   },
   "devDependencies": {
     "playwright": "1.58.2"
